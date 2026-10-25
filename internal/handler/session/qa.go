@@ -39,6 +39,9 @@ const (
 
 // qaRequestContext holds all the common data needed for QA requests
 type qaRequestContext struct {
+	writingRules          []types.ResearchWritingRuleSnapshot
+	writingRuleIDs        []string
+	writingTemplateID     string
 	ctx                   context.Context
 	c                     *gin.Context
 	sessionID             string
@@ -107,6 +110,7 @@ type qaRequestContext struct {
 func (rc *qaRequestContext) buildQARequest() *types.QARequest {
 	imageURLs, imageDescription := extractImageURLsAndOCRText(rc.images)
 	req := &types.QARequest{
+		WritingRules:        rc.writingRules,
 		Session:             rc.session,
 		Query:               rc.query,
 		AssistantMessageID:  rc.assistantMessage.ID,
@@ -438,19 +442,33 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		request.WebSearchEnabled,
 	)
 
+	var writingRules []types.ResearchWritingRuleSnapshot
+	if len(request.WritingRuleIDs) > 0 {
+		if h.writingLibrary == nil {
+			return nil, nil, errors.NewBadRequestError("写作经验库暂不可用")
+		}
+		writingRules, err = h.writingLibrary.ChatWritingRules(ctx, request.WritingRuleIDs, request.WritingTemplateID)
+		if err != nil {
+			return nil, nil, errors.NewBadRequestError("所选写作经验已失效、无权访问或不适用于当前文种，请重新选择")
+		}
+	}
+	executionContext.WritingRules = writingRules
 	executionContext.LocalBrowserEnabled = request.LocalBrowserEnabled
 
 	// Build request context
 	reqCtx := &qaRequestContext{
-		ctx:         ctx,
-		c:           c,
-		sessionID:   sessionID,
-		requestID:   requestID,
-		receivedAt:  receivedAt,
-		query:       modelQuery,
-		userInput:   request.Query,
-		session:     session,
-		customAgent: customAgent,
+		writingRules:      writingRules,
+		writingRuleIDs:    request.WritingRuleIDs,
+		writingTemplateID: request.WritingTemplateID,
+		ctx:               ctx,
+		c:                 c,
+		sessionID:         sessionID,
+		requestID:         requestID,
+		receivedAt:        receivedAt,
+		query:             modelQuery,
+		userInput:         request.Query,
+		session:           session,
+		customAgent:       customAgent,
 		assistantMessage: &types.Message{
 			SessionID:        sessionID,
 			Role:             "assistant",
@@ -1473,9 +1491,21 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		// Build QA request and invoke the appropriate service
 		qaReq := reqCtx.buildQARequest()
 
+		if len(qaReq.WritingRules) > 0 {
+			versions := map[string]int{}
+			for _, rule := range qaReq.WritingRules {
+				versions[rule.ID] = rule.Version
+			}
+			streamCtx.asyncCtx = langfuse.WithObservationMetadata(streamCtx.asyncCtx, map[string]any{"writing_rule_versions": versions, "writing_rule_count": len(versions)})
+		}
 		var serviceErr error
 		var stageName string
-		if mode == qaModeNormal {
+		if len(qaReq.WritingRules) > 0 {
+			serviceErr = h.writingLibrary.ValidateChatWritingRules(streamCtx.asyncCtx, qaReq.WritingRules)
+		}
+		if serviceErr != nil {
+			stageName = "writing_rule_authorization"
+		} else if mode == qaModeNormal {
 			stageName = "knowledge_qa_execution"
 			serviceErr = h.sessionService.KnowledgeQA(streamCtx.asyncCtx, qaReq, streamCtx.eventBus)
 		} else {
@@ -1927,6 +1957,8 @@ func (h *Handler) persistLastRequestState(parentCtx context.Context, reqCtx *qaR
 	}
 
 	state := &types.SessionLastRequestState{
+		WritingRuleIDs:      reqCtx.writingRuleIDs,
+		WritingTemplateID:   reqCtx.writingTemplateID,
 		AgentID:             reqCtx.reqAgentID,
 		AgentEnabled:        agentEnabled,
 		ModelID:             reqCtx.summaryModelID,

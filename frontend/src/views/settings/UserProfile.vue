@@ -2,7 +2,6 @@
   <div class="user-profile">
     <div class="section-header">
       <h2>{{ $t('userProfile.title') }}</h2>
-      <p class="section-description">{{ $t('userProfile.description') }}</p>
     </div>
 
     <!-- Loading -->

@@ -3,7 +3,6 @@
     <div v-if="!embedded" class="section-header">
       <div class="section-header-text">
         <h2>{{ $t('knowledgeEditor.chunking.title') }}</h2>
-        <p class="section-description">{{ $t('knowledgeEditor.chunking.description') }}</p>
       </div>
     </div>
 
@@ -209,6 +208,8 @@
       </div>
 
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('knowledgeEditor.chunking.description') }}</p></footer>
   </div>
 </template>
 

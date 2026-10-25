@@ -411,8 +411,8 @@ export default {
         desc: '数ステップでナレッジベース、チャット、エージェントの使い方をご紹介します。「次へ」をクリックして開始してください。'
       },
       knowledge: {
-        title: 'ナレッジベースを作成',
-        desc: 'すべてはここから始まります。ドキュメント、Webページ、FAQをアップロードすると、WeKnoraが自動で解析してインデックスを作成します。ここをクリックしてナレッジベースを開いてください。'
+        title: '資料の収集と整理',
+        desc: '個人ライブラリにファイル、リンク、メモを保存し、チームプロジェクトで共有資料を確認します。'
       },
       chat: {
         title: 'AIチャットを開始',
@@ -5248,6 +5248,19 @@ export default {
     }
   },
   platform: {
+    writingJourney: {
+          "headline": "推敲の経験を、チームで再利用できる知識へ。",
+          "description": "継続的な執筆から学び、確認した手法を次の作業で活用し、機密情報を除いてチームに共有します。",
+          "learnTitle": "推敲から学ぶ",
+          "learnDescription": "指示と版の差分を記録し、再利用できる手法の候補を抽出します。",
+          "reviewTitle": "執筆ノウハウを蓄積",
+          "reviewDescription": "候補を確認・承認してライブラリに保存します。",
+          "reuseTitle": "別の作業で再利用",
+          "reuseDescription": "新しいチャットや原稿で必要な手法を選択します。",
+          "shareTitle": "確認済みの手法を共有",
+          "shareDescription": "機密情報を除いた手法だけを共有し、元の原稿や変更履歴は含めません。",
+          "demo": "一連のデモを見る"
+    },
     subtitle: 'LLM駆動のエンタープライズ向けナレッジフレームワーク',
     description: 'RAG検索、エージェント推論、Wikiナレッジベースにより、ドキュメントを本当に理解し活用できます',
     rag: 'RAG拡張生成',
@@ -6378,7 +6391,10 @@ export default {
     citation: {
       notFound: 'コンテンツが見つかりません',
       loadFailed: '読み込みに失敗しました',
-      noKbForWiki: '関連するナレッジベースを特定できないため、Wikiを開けません。'
+      wikiDerivedContent: 'Wiki 整理内容',
+      wikiOpenPage: 'Wiki を開く',
+      wikiSourcesUnavailable: '削除済み、またはアクセスできない出典があります。',
+      noKbForWiki: '関連ナレッジベースを一意に特定できません。ナレッジベースから Wiki を開いてください。'
     },
     toolSummary: {
       getDocument: 'ドキュメントを取得: {title}',

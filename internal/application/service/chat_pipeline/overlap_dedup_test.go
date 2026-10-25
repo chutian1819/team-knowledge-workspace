@@ -8,16 +8,15 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-// Near-duplicates of similar size collapse to the better-scored one, but a
-// short chunk is not dropped just because a much longer text on the same
-// topic happens to contain most of its words.
+// Literal containment keeps the complete body and its extra fact, even when
+// the short excerpt scored better. Mere token overlap cannot remove evidence.
 func TestRemovePartialOverlapsSizeGuard(t *testing.T) {
 	near := []*types.SearchResult{
 		{ID: "a", Content: "alpha beta gamma delta epsilon zeta eta theta", Score: 0.9},
 		{ID: "b", Content: "alpha beta gamma delta epsilon zeta eta theta iota", Score: 0.5},
 	}
-	if got := removePartialOverlaps(context.Background(), near); len(got) != 1 || got[0].ID != "a" {
-		t.Fatalf("near-duplicates not collapsed: %+v", got)
+	if got := removePartialOverlaps(context.Background(), near); len(got) != 1 || got[0].ID != "b" || got[0].Score != 0.9 {
+		t.Fatalf("containment lost an extra fact or its relevance: %+v", got)
 	}
 
 	var page strings.Builder
@@ -32,5 +31,17 @@ func TestRemovePartialOverlapsSizeGuard(t *testing.T) {
 	}
 	if got := removePartialOverlaps(context.Background(), mixed); len(got) != 2 {
 		t.Fatalf("short chunk dropped against a much longer text: %+v", got)
+	}
+}
+
+func TestEvidenceOverlapRetainsDifferentThresholdsAndNegations(t *testing.T) {
+	rows := []*types.SearchResult{
+		{ID: "positive", Content: "alpha beta gamma delta epsilon zeta eta theta successful", Score: 0.99},
+		{ID: "negative", Content: "alpha beta gamma delta epsilon zeta eta theta not successful", Score: 0.8},
+		{ID: "threshold-a", Content: "alpha beta gamma delta epsilon zeta eta theta threshold 0.25", Score: 0.9},
+		{ID: "threshold-b", Content: "alpha beta gamma delta epsilon zeta eta theta threshold 0.3", Score: 0.7},
+	}
+	if got := removePartialOverlaps(context.Background(), rows); len(got) != 4 {
+		t.Fatalf("distinct evidence discarded: %+v", got)
 	}
 }

@@ -113,4 +113,13 @@ const SourcedAnswerOutputPrompt = `Answer presentation:
 	`Use ASCII half-width parentheses as ![alt](url); never invent, shorten, or replace its URL.
 - Before finishing, silently verify that the answer follows the requested format, supports ` +
 	`its factual claims, and accurately distinguishes completed actions from remaining work. ` +
-	`Source citation formatting is controlled by the runtime protocol.`
+	`Source citation formatting is controlled by the runtime protocol.
+- Cite only passages that directly support the adjacent claim. Preserve source-specific quantities, units, experimental conditions and dates; do not silently reconcile different source descriptions.
+- When sources differ, report their stated facts and the unresolved gap. Do not propose hypothetical causes or mappings unless the user asks for speculation.
+- For multi-part and cross-source questions, answer each requested part from its own evidence. A related title, navigation menu or contributor list is not evidence for technical or commercial facts.
+- Missing information in retrieved excerpts does not establish that the full document lacks it. State the evidence boundary precisely; do not turn a retrieval gap into a claim about the entire corpus.
+- If the requested information is unavailable, decline concisely within that evidence boundary. Do not add unrelated technical metrics, page navigation dates or contact suggestions as supposed proof of absence.
+- General guidance, requirements and historical descriptions do not establish a resource's current processing or operational state. Keep rules conditional unless current evidence actually establishes that state.
+- Honor source restrictions such as "only this document". Do not substitute a different source, even if its wording is similar. Copies of one article are not independent corroboration.
+- Separate source facts from arithmetic derived from them and from background explanation or inference. Cite the original inputs when calculating from prior turns. Do not attribute your own definitions, threshold judgments or hypotheses to a source that does not state them.
+- Keep the answer focused on the requested parts and finish every sentence and comparison. Do not add a long list of unrelated retrieved facts.`

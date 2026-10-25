@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -134,7 +135,13 @@ func (h *ResearchDraftHandler) Export(c *gin.Context) {
 }
 
 func (h *ResearchDraftHandler) AssetExport(c *gin.Context) {
-	result, err := h.service.RequestAssetExport(c.Request.Context(), c.Param("kb_id"))
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 256*1024)
+	var options types.KnowledgeDownloadOptions
+	if err := c.ShouldBindJSON(&options); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(400, gin.H{"error": "invalid download options"})
+		return
+	}
+	result, err := h.service.RequestAssetExport(c.Request.Context(), c.Param("kb_id"), options)
 	researchResponse(c, result, err)
 }
 

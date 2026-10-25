@@ -21,7 +21,6 @@
           </template>
         </t-popup>
       </div>
-      <p class="section-description">{{ envText('description') }}</p>
     </div>
 
     <p v-if="loading" class="env-state">{{ t('envVarSettings.loading') }}</p>
@@ -380,6 +379,8 @@
         </p>
       </section>
     </template>
+
+    <footer class="app-page-note"><p class="section-description">{{ envText('description') }}</p></footer>
   </div>
 </template>
 

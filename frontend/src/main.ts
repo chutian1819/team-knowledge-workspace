@@ -58,4 +58,7 @@ async function bootstrap() {
   installAutofillGuard();
 }
 
-bootstrap();
+bootstrap().catch((error) => {
+  console.error('[WeKnora] Startup failed:', error);
+  window.dispatchEvent(new Event('weknora:startup-error'));
+});

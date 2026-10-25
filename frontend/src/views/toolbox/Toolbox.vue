@@ -6,19 +6,17 @@
           <ResourceIcon type="toolbox" :size="24" />
           {{ t('toolbox.title') }}
         </h2>
+        <t-popup v-if="selectedItem && 'help' in selectedItem" :content="t(selectedItem.help)" placement="bottom" trigger="click"
+          overlay-class-name="skill-settings__help-tooltip">
+          <button type="button" class="toolbox-help" :aria-label="t(selectedItem.help)" style="--wails-draggable: no-drag"><t-icon name="help-circle" /></button>
+        </t-popup>
         <t-button v-if="selectedItem && 'action' in selectedItem" theme="primary"
           class="toolbox-action" style="--wails-draggable: no-drag" @click="panel?.openAdd?.()">
           <template #icon><t-icon :name="selectedItem.icon" size="16px" /></template>
           {{ t(selectedItem.action) }}
         </t-button>
       </div>
-      <p class="toolbox-subtitle" style="--wails-draggable: drag">
-        {{ t(selectedItem?.description ?? 'toolbox.description') }}
-        <t-popup v-if="selectedItem && 'help' in selectedItem" :content="t(selectedItem.help)" placement="bottom" trigger="click"
-          overlay-class-name="skill-settings__help-tooltip">
-          <button type="button" class="toolbox-help" :aria-label="t(selectedItem.help)" style="--wails-draggable: no-drag"><t-icon name="help-circle" /></button>
-        </t-popup>
-      </p>
+
     </header>
 
     <template v-if="visibleItems.length">
@@ -55,6 +53,7 @@
     </template>
 
     <EmptyState v-else icon="tools" :title="t('toolbox.unavailable')" />
+
   </main>
 </template>
 
@@ -358,7 +357,7 @@ watch(() => visibleItems.value.map((item) => item.key), (keys, previous = []) =>
 
 .toolbox-panel {
   // Panels are shared with the settings dialog; here the tab and page header
-  // already carry their title and description.
+  // already carry their title; panel guidance stays below its controls.
   > :deep(* > .section-header) {
     display: none;
   }

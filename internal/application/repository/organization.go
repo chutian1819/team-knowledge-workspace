@@ -189,10 +189,19 @@ func (r *organizationRepository) UpdateTenantMemberRole(ctx context.Context, org
 	return nil
 }
 
-// ListTenantMembers lists all tenant memberships for an organization.
+// activeTenantMembers excludes orphan rows from every membership read. An
+// organization is soft-deleted independently of its membership rows; those
+// rows must immediately stop granting access even before they are cleaned up.
+func (r *organizationRepository) activeTenantMembers(ctx context.Context) *gorm.DB {
+	return r.db.WithContext(ctx).
+		Model(&types.OrganizationTenantMember{}).
+		Where("organization_id IN (?)", r.db.Model(&types.Organization{}).Select("id"))
+}
+
+// ListTenantMembers lists all tenant memberships for a live organization.
 func (r *organizationRepository) ListTenantMembers(ctx context.Context, orgID string) ([]*types.OrganizationTenantMember, error) {
 	var members []*types.OrganizationTenantMember
-	err := r.db.WithContext(ctx).
+	err := r.activeTenantMembers(ctx).
 		Preload("RepresentativeUser").
 		Where("organization_id = ?", orgID).
 		Order("created_at ASC").
@@ -205,12 +214,12 @@ func (r *organizationRepository) ListTenantMembers(ctx context.Context, orgID st
 }
 
 // GetTenantMember returns the (org, tenant) membership row, or
-// ErrOrgMemberNotFound when missing. This is the canonical permission
+// ErrOrgMemberNotFound when it or the live organization is missing. This is the canonical permission
 // check primitive — callers compose this with the share permission
 // to compute effective access.
 func (r *organizationRepository) GetTenantMember(ctx context.Context, orgID string, tenantID uint64) (*types.OrganizationTenantMember, error) {
 	var member types.OrganizationTenantMember
-	err := r.db.WithContext(ctx).
+	err := r.activeTenantMembers(ctx).
 		Where("organization_id = ? AND tenant_id = ?", orgID, tenantID).
 		First(&member).Error
 
@@ -230,7 +239,7 @@ func (r *organizationRepository) ListTenantMembersByTenantForOrgs(ctx context.Co
 		return make(map[string]*types.OrganizationTenantMember), nil
 	}
 	var members []*types.OrganizationTenantMember
-	err := r.db.WithContext(ctx).
+	err := r.activeTenantMembers(ctx).
 		Where("tenant_id = ? AND organization_id IN ?", tenantID, orgIDs).
 		Find(&members).Error
 	if err != nil {
@@ -248,8 +257,7 @@ func (r *organizationRepository) ListTenantMembersByTenantForOrgs(ctx context.Co
 // CountTenantMembers counts the number of tenant members in an organization.
 func (r *organizationRepository) CountTenantMembers(ctx context.Context, orgID string) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).
-		Model(&types.OrganizationTenantMember{}).
+	err := r.activeTenantMembers(ctx).
 		Where("organization_id = ?", orgID).
 		Count(&count).Error
 	return count, err

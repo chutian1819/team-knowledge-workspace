@@ -2,29 +2,17 @@
   <div class="weknoracloud-settings">
     <div class="section-header">
       <h2>{{ $t('settings.weknoraCloud.title') }}</h2>
-      <p class="section-description">
-        {{ $t('settings.weknoraCloud.description') }}
-        <a
-          class="doc-link"
-          href="https://developers.weixin.qq.com/doc/aispeech/knowledge/atomic_capability/atomic_interface.html"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {{ $t('settings.weknoraCloud.viewDocs') }}
-          <t-icon name="link" class="link-icon" />
-        </a>
-      </p>
     </div>
 
     <!-- 未配置 -->
     <div v-if="credentialState === 'unconfigured'" class="credential-status unconfigured">
-      <t-icon name="info-circle" style="font-size: 16px; flex-shrink: 0;" />
+      <t-icon name="info-circle" size="16px" style=" flex-shrink: 0;" />
       <span>{{ $t('settings.weknoraCloud.unconfigured') }}</span>
     </div>
 
     <!-- 凭证失效 -->
     <div v-else-if="credentialState === 'expired'" class="credential-warning">
-      <t-icon name="error-circle" style="font-size: 16px; color: #f97316; flex-shrink: 0; margin-top: 1px;" />
+      <t-icon name="error-circle" size="16px" style=" color: #f97316; flex-shrink: 0; margin-top: 1px;" />
       <div class="warning-text">
         <strong>{{ $t('settings.weknoraCloud.expired') }}</strong><br />
         {{ reinitReason || $t('settings.weknoraCloud.expiredDefault') }}
@@ -33,7 +21,7 @@
 
     <!-- 已配置正常 -->
     <div v-else-if="credentialState === 'configured'" class="credential-status success">
-      <t-icon name="check-circle" style="font-size: 16px; color: var(--td-brand-color); flex-shrink: 0;" />
+      <t-icon name="check-circle" size="16px" style=" color: var(--td-brand-color); flex-shrink: 0;" />
       <span class="status-text">{{ $t('settings.weknoraCloud.configured') }}</span>
       <t-button
         v-if="!formExpanded"
@@ -200,6 +188,19 @@
       <p class="hint-title">{{ $t('settings.weknoraCloud.usageTitle') }}</p>
       <p class="hint-text" v-html="$t('settings.weknoraCloud.usageSteps').replace(/\n/g, '<br />')" />
     </div>
+
+    <footer class="app-page-note"><p class="section-description">
+        {{ $t('settings.weknoraCloud.description') }}
+        <a
+          class="doc-link"
+          href="https://developers.weixin.qq.com/doc/aispeech/knowledge/atomic_capability/atomic_interface.html"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{ $t('settings.weknoraCloud.viewDocs') }}
+          <t-icon name="link" class="link-icon" />
+        </a>
+      </p></footer>
   </div>
 </template>
 

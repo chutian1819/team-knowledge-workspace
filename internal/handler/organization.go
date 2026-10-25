@@ -1073,7 +1073,7 @@ func (h *OrganizationHandler) ShareKnowledgeBase(c *gin.Context) {
 		return
 	}
 
-	share, err := h.shareService.ShareKnowledgeBase(ctx, kbID, req.OrganizationID, userID, tenantID, req.Permission)
+	share, err := h.shareService.ShareKnowledgeBase(ctx, kbID, req.OrganizationID, userID, tenantID, req.Permission, req.AllowDownload)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to share knowledge base: %v", err)
 		if errors.Is(err, service.ErrOrgRoleCannotShare) {
@@ -1133,6 +1133,7 @@ func (h *OrganizationHandler) ListKBShares(c *gin.Context) {
 			SharedByUserID:  s.SharedByUserID,
 			SourceTenantID:  s.SourceTenantID,
 			Permission:      string(s.Permission),
+			AllowDownload:   s.AllowDownload,
 			CreatedAt:       s.CreatedAt,
 		}
 		if s.Organization != nil {
@@ -1179,7 +1180,7 @@ func (h *OrganizationHandler) UpdateSharePermission(c *gin.Context) {
 		return
 	}
 
-	if err := h.shareService.UpdateSharePermission(ctx, shareID, req.Permission, userID, tenantID); err != nil {
+	if err := h.shareService.UpdateSharePermission(ctx, shareID, req.Permission, userID, tenantID, req.AllowDownload); err != nil {
 		logger.Errorf(ctx, "Failed to update share permission: %v", err)
 		c.Error(apperrors.NewForbiddenError("Permission denied"))
 		return
@@ -1308,6 +1309,7 @@ func (h *OrganizationHandler) ListOrgShares(c *gin.Context) {
 			SharedByUserID:  s.SharedByUserID,
 			SourceTenantID:  s.SourceTenantID,
 			Permission:      string(s.Permission),
+			AllowDownload:   s.AllowDownload,
 			MyRoleInOrg:     string(myRoleInOrg),
 			MyPermission:    string(effectivePerm),
 			CreatedAt:       s.CreatedAt,

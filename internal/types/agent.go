@@ -172,6 +172,10 @@ type AgentConfig struct {
 	// its source workspace. It is set from the verified share relation, never
 	// inferred from a client-provided tenant ID.
 	SharedAgentReadOnly bool `json:"-"`
+	// ReadOnlyKnowledge is set from the verified built-in assistant identity.
+	// It excludes mutation, MCP, browser and sandbox tools regardless of saved
+	// preferences or per-request tool pins. It is never accepted from JSON.
+	ReadOnlyKnowledge bool `json:"-"`
 	// WritableKBIDs are the SearchTargets KBs this caller may modify (its own
 	// workspace's, or shared to it as editor+). Search targets only need read
 	// access, so tools that write (wiki pages and issues) are limited to this

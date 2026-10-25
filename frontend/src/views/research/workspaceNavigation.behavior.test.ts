@@ -58,6 +58,18 @@ test('a single renamed demo stays available when returning from an empty team se
   assert.equal(state.kbId.value, 'inbox')
 })
 
+test('returning to personal sources clears the team filter from state and URL', () => {
+  const state = workspace()
+  state.section.value = 'team'
+  state.kbId.value = 'team-a'
+  state.selectedProject.value = 'alpha'
+  state.route.query = { section: 'team', kb: 'team-a', project: 'alpha' }
+  state.transitions.changeSection('library')
+  assert.equal(state.selectedProject.value, '')
+  assert.equal(state.routeUpdates.at(-1).query.project, undefined)
+  assert.equal(state.kbId.value, 'inbox')
+})
+
 test('declining to discard a draft preserves the current section and collection', () => {
   const state = workspace()
   state.draftEditor.value = { dirty: true }

@@ -312,14 +312,34 @@ func (s *ResearchDraftService) loadWritingRules(ctx context.Context, kbID string
 		}
 		seen[id] = true
 		var rule types.ResearchWritingRule
-		if err := s.db.WithContext(ctx).Where("id = ? AND knowledge_base_id = ?", id, kbID).First(&rule).Error; err != nil {
+		if err := s.db.WithContext(ctx).Where("id = ?", id).First(&rule).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, access.ErrNotFound
 			}
 			return nil, err
 		}
-		if err := s.validateWritingRuleSource(ctx, kbID, &rule); err != nil {
-			return nil, err
+		if rule.PackageID != "" {
+			pack, err := s.authorizeWritingPackage(ctx, rule.PackageID, true)
+			if err != nil {
+				return nil, err
+			}
+			if rule.KnowledgeBaseID != "" {
+				return nil, researchInput("invalid package rule origin")
+			}
+			if err := s.validateWritingPackageAudience(ctx, kbID, pack); err != nil {
+				return nil, err
+			}
+		} else {
+			sourceCtx, _, err := s.authorize(ctx, rule.KnowledgeBaseID, false)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.validateWritingLibraryAudience(ctx, kbID, rule.KnowledgeBaseID); err != nil {
+				return nil, err
+			}
+			if err := s.validateWritingRuleSource(sourceCtx, rule.KnowledgeBaseID, &rule); err != nil {
+				return nil, err
+			}
 		}
 		if rule.Status != "active" {
 			return nil, researchInput("only approved active writing rules can be used")
@@ -327,7 +347,7 @@ func (s *ResearchDraftService) loadWritingRules(ctx context.Context, kbID string
 		if rule.TemplateID != "" && rule.TemplateID != researchTemplateID(page) {
 			return nil, researchInput("writing rule does not match the draft template")
 		}
-		snapshots = append(snapshots, types.ResearchWritingRuleSnapshot{ID: rule.ID, Version: rule.Version, Name: rule.Name, Instruction: rule.Instruction})
+		snapshots = append(snapshots, types.ResearchWritingRuleSnapshot{KnowledgeBaseID: rule.KnowledgeBaseID, PackageID: rule.PackageID, ID: rule.ID, Version: rule.Version, Name: rule.Name, Instruction: rule.Instruction})
 	}
 	return snapshots, nil
 }
@@ -347,14 +367,42 @@ func (s *ResearchDraftService) validateProposalWritingSourcesVisited(ctx context
 		return researchInput("invalid stored writing rule snapshot")
 	}
 	for _, snapshot := range snapshots {
+		if snapshot.PackageID != "" {
+			if snapshot.KnowledgeBaseID != "" {
+				return researchInput("invalid package snapshot origin")
+			}
+			pack, err := s.authorizeWritingPackage(ctx, snapshot.PackageID, false)
+			if err != nil {
+				return err
+			}
+			if err := s.validateWritingPackageAudience(ctx, kbID, pack); err != nil {
+				return err
+			}
+			var rule types.ResearchWritingRule
+			if err := s.db.WithContext(ctx).Where("id = ? AND package_id = ? AND knowledge_base_id = ?", snapshot.ID, snapshot.PackageID, "").First(&rule).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return access.ErrNotFound
+				}
+				return err
+			}
+			continue // Published guidance has no authorization dependency on private source material.
+		}
+		sourceKB := writingSnapshotKB(snapshot, kbID)
+		sourceCtx, _, err := s.authorize(ctx, sourceKB, false)
+		if err != nil {
+			return err
+		}
+		if err := s.validateWritingLibraryAudience(ctx, kbID, sourceKB); err != nil {
+			return err
+		}
 		var rule types.ResearchWritingRule
-		if err := s.db.WithContext(ctx).Where("id = ? AND knowledge_base_id = ?", snapshot.ID, kbID).First(&rule).Error; err != nil {
+		if err := s.db.WithContext(sourceCtx).Where("id = ? AND knowledge_base_id = ?", snapshot.ID, sourceKB).First(&rule).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return access.ErrNotFound
 			}
 			return err
 		}
-		if err := s.validateWritingRuleSourceVisited(ctx, kbID, &rule, visited, depth); err != nil {
+		if err := s.validateWritingRuleSourceVisited(sourceCtx, sourceKB, &rule, visited, depth); err != nil {
 			return err
 		}
 	}
@@ -371,7 +419,7 @@ func checkWritingSnapshotRows(tx *gorm.DB, kbID string, snapshots []types.Resear
 		return nil
 	}
 	var rules []types.ResearchWritingRule
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("knowledge_base_id = ? AND id IN ?", kbID, ids).Order("id ASC").Find(&rules).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", ids).Order("id ASC").Find(&rules).Error; err != nil {
 		return err
 	}
 	byID := map[string]types.ResearchWritingRule{}
@@ -380,7 +428,7 @@ func checkWritingSnapshotRows(tx *gorm.DB, kbID string, snapshots []types.Resear
 	}
 	for _, snapshot := range snapshots {
 		rule, ok := byID[snapshot.ID]
-		if !ok || rule.Status != "active" || rule.Version != snapshot.Version || rule.Name != snapshot.Name || rule.Instruction != snapshot.Instruction {
+		if !ok || rule.PackageID != snapshot.PackageID || rule.KnowledgeBaseID != writingSnapshotKB(snapshot, kbID) || rule.Status != "active" || rule.Version != snapshot.Version || rule.Name != snapshot.Name || rule.Instruction != snapshot.Instruction {
 			return fmt.Errorf("%w: writing rule changed or was revoked; regenerate", ErrResearchConflict)
 		}
 	}

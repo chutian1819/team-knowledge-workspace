@@ -9,7 +9,6 @@
         <div v-if="formData" class="section-content">
           <div class="section-header">
             <h3 class="section-title">{{ $t('knowledgeEditor.basic.title') }}</h3>
-            <p class="section-desc">{{ $t('knowledgeEditor.basic.description') }}</p>
           </div>
           <div class="section-body">
             <div v-if="editorMode === 'edit' && activeKbId" class="form-item">
@@ -259,7 +258,6 @@
         <div class="section-content">
           <div class="section-header">
             <h3 class="section-title">{{ $t('knowledgeEditor.faq.title') }}</h3>
-            <p class="section-desc">{{ $t('knowledgeEditor.faq.description') }}</p>
           </div>
           <div class="section-body">
             <div class="form-item">
@@ -286,6 +284,8 @@
               <p>{{ $t('knowledgeEditor.faq.entryGuide') }}</p>
             </div>
           </div>
+
+          <footer class="app-page-note"><p class="section-desc">{{ $t('knowledgeEditor.faq.description') }}</p></footer>
         </div>
       </div>
 
@@ -322,7 +322,6 @@
         <div v-if="formData" class="kb-multimodal-settings">
           <div class="section-header">
             <h2>{{ $t('knowledgeEditor.multimodal.title') }}</h2>
-            <p class="section-description">{{ $t('knowledgeEditor.multimodal.description') }}</p>
           </div>
 
           <div class="settings-group">
@@ -463,6 +462,8 @@
               </div>
             </div>
           </div>
+
+          <footer class="app-page-note"><p class="section-description">{{ $t('knowledgeEditor.multimodal.description') }}</p></footer>
         </div>
       </div>
 
@@ -471,7 +472,6 @@
         <div v-if="formData" class="kb-multimodal-settings">
           <div class="section-header">
             <h2>{{ $t('knowledgeEditor.asr.title') }}</h2>
-            <p class="section-description">{{ $t('knowledgeEditor.asr.description') }}</p>
           </div>
 
           <div class="settings-group">
@@ -507,6 +507,8 @@
               </div>
             </div>
           </div>
+
+          <footer class="app-page-note"><p class="section-description">{{ $t('knowledgeEditor.asr.description') }}</p></footer>
         </div>
       </div>
 

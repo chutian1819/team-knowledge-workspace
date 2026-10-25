@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
+	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
@@ -171,7 +172,7 @@ func (s *sessionService) AgentQA(
 	// the first resolve: if the previous turn left a stale mark, that is
 	// where the new image is picked up. HTTP send already holds the lease it
 	// took before persisting the turn, so only direct callers take one here.
-	if !req.TurnLeaseHeld {
+	if !req.TurnLeaseHeld && !agentConfig.ReadOnlyKnowledge {
 		releaseTurn, err := s.holdSandboxTurn(ctx, sessionID, agentConfig.SandboxConfigID)
 		if err != nil {
 			return err
@@ -185,44 +186,47 @@ func (s *sessionService) AgentQA(
 	// source of truth. Gated on the sandbox manager advertising a session
 	// filesystem capability so provider-neutral remote wiring stays here.
 	var stagedAttachments []stagedSessionAttachment
-	stager, ok := s.agentService.(sessionAttachmentStager)
-	if !ok {
-		return errors.New("agent service does not support session attachment staging")
-	}
-	// Probe the backend this session's sandbox actually runs on. Gating on the
-	// process-wide manager instead could inspect a different backend than the
-	// named workspace config selected by this agent.
-	inputStore, storeErr := stager.sessionSandboxInputStore(ctx, sessionID, agentConfig.SandboxConfigID)
-	if storeErr != nil {
-		return fmt.Errorf("resolve sandbox file store for session %s: %w", sessionID, storeErr)
-	}
-	mgr, _, layoutErr := resolveSandboxForExecution(
-		ctx, s.sandboxResolver, s.sandboxMgr, s.sandboxPinner,
-		req.Session.TenantID, sessionID, agentConfig.SandboxConfigID, s.sandboxPolicy,
-		withLiteHostSandbox(s.hostSandbox), withLiteDesktop(s.hostDesktop),
-	)
-	layout := sessionWorkspaceLayout(
-		ctx, sessionID, mgr, layoutErr, s.hostSandbox, agentConfig.SandboxConfigID,
-	)
-	if inputStore != nil && strings.TrimSpace(layout.InputDir) != "" {
-		sessionAttachments, loadErr := s.messageRepo.GetSessionAttachments(ctx, sessionID)
-		if loadErr != nil {
-			return fmt.Errorf("load session attachments for sandbox staging: %w", loadErr)
+	var layout sandbox.WorkspaceLayout
+	if !agentConfig.ReadOnlyKnowledge {
+		stager, ok := s.agentService.(sessionAttachmentStager)
+		if !ok {
+			return errors.New("agent service does not support session attachment staging")
 		}
-		stagedAttachments, err = stager.stageSessionAttachments(
-			ctx, sessionID, agentConfig.SandboxConfigID, req.Session.TenantID, sessionAttachments, layout,
+		// Probe the backend this session's sandbox actually runs on. Gating on the
+		// process-wide manager instead could inspect a different backend than the
+		// named workspace config selected by this agent.
+		inputStore, storeErr := stager.sessionSandboxInputStore(ctx, sessionID, agentConfig.SandboxConfigID)
+		if storeErr != nil {
+			return fmt.Errorf("resolve sandbox file store for session %s: %w", sessionID, storeErr)
+		}
+		mgr, _, layoutErr := resolveSandboxForExecution(
+			ctx, s.sandboxResolver, s.sandboxMgr, s.sandboxPinner,
+			req.Session.TenantID, sessionID, agentConfig.SandboxConfigID, s.sandboxPolicy,
+			withLiteHostSandbox(s.hostSandbox), withLiteDesktop(s.hostDesktop),
 		)
-		if err != nil {
-			return fmt.Errorf("restore session attachments into sandbox: %w", err)
-		}
-		for _, staged := range stagedAttachments {
-			if staged.AttachmentPath == "" {
-				continue
+		layout = sessionWorkspaceLayout(
+			ctx, sessionID, mgr, layoutErr, s.hostSandbox, agentConfig.SandboxConfigID,
+		)
+		if inputStore != nil && strings.TrimSpace(layout.InputDir) != "" {
+			sessionAttachments, loadErr := s.messageRepo.GetSessionAttachments(ctx, sessionID)
+			if loadErr != nil {
+				return fmt.Errorf("load session attachments for sandbox staging: %w", loadErr)
 			}
-			if agentConfig.AttachmentSandboxCopies == nil {
-				agentConfig.AttachmentSandboxCopies = make(map[string]string, len(stagedAttachments))
+			stagedAttachments, err = stager.stageSessionAttachments(
+				ctx, sessionID, agentConfig.SandboxConfigID, req.Session.TenantID, sessionAttachments, layout,
+			)
+			if err != nil {
+				return fmt.Errorf("restore session attachments into sandbox: %w", err)
 			}
-			agentConfig.AttachmentSandboxCopies[staged.Path] = staged.AttachmentPath
+			for _, staged := range stagedAttachments {
+				if staged.AttachmentPath == "" {
+					continue
+				}
+				if agentConfig.AttachmentSandboxCopies == nil {
+					agentConfig.AttachmentSandboxCopies = make(map[string]string, len(stagedAttachments))
+				}
+				agentConfig.AttachmentSandboxCopies[staged.Path] = staged.AttachmentPath
+			}
 		}
 	}
 
@@ -244,11 +248,13 @@ func (s *sessionService) AgentQA(
 
 	// Recall long-term memory for this turn. Like the RAG path this is a
 	// no-model read, and an agent may opt out of it entirely.
+	writingPrompt := writingRulePrompt(req.WritingRules)
+	engine.SetMemoryPrompt(writingPrompt)
 	memoryCtx := types.ApplyAgentMemoryPreference(ctx, agentConfig.MemoryEnabled)
 	if s.memoryService != nil {
 		recall := s.memoryService.Recall(memoryCtx, req.Query)
 		if recall.Prompt != "" {
-			engine.SetMemoryPrompt(recall.Prompt)
+			engine.SetMemoryPrompt(recall.Prompt + writingPrompt)
 			used := types.UsedMemoriesFromItems(recall.Items)
 			if err := eventBus.Emit(ctx, event.Event{
 				Type:      event.EventMemoryRecalled,
@@ -482,6 +488,10 @@ func (s *sessionService) buildAgentConfig(
 		)
 	}
 	logger.Infof(ctx, "Agent search targets built: %d targets", len(searchTargets))
+	if customAgent.ID == types.BuiltinResearchAssistantID {
+		agentConfig.ReadOnlyKnowledge = true
+		restrictReadOnlyKnowledgeConfig(agentConfig)
+	}
 
 	// MaxContextTokens is deliberately left unset here. The caller fills it
 	// from the resolved model's declared window, which is not known yet.

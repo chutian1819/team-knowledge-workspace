@@ -133,7 +133,7 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 		)
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
-			"data":    rewriter.RewriteMessagesResponse(ctx, messages),
+			"data":    writingMessageViews(rewriter.RewriteMessagesResponse(ctx, messages)),
 		})
 		return
 	}
@@ -173,7 +173,7 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 	)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    rewriter.RewriteMessagesResponse(ctx, messages),
+		"data":    writingMessageViews(rewriter.RewriteMessagesResponse(ctx, messages)),
 	})
 }
 

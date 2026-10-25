@@ -2,7 +2,6 @@
   <div class="websearch-settings">
     <div class="section-header">
       <h2>{{ t('webSearchSettings.title') }}</h2>
-      <p class="section-description">{{ t('webSearchSettings.description') }}</p>
     </div>
 
     <h3 class="list-section-title">{{ t('webSearchSettings.providersTitle') }}</h3>
@@ -303,6 +302,8 @@
         </section>
       </t-form>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('webSearchSettings.description') }}</p></footer>
   </div>
 </template>
 

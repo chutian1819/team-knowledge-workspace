@@ -25,3 +25,5 @@ FROM wechatopenai/weknora-app:v0.8.3@sha256:b5f96b13c2f69779af8c7291264cafbda64c
 ENV JIEBA_DICT_DIR=/go/pkg/mod/github.com/yanyiwu/gojieba@v1.4.7/deps/cppjieba/dict
 COPY --from=builder /out/WeKnora /app/WeKnora
 COPY migrations /app/migrations
+COPY config/builtin_agents.yaml /app/config/builtin_agents.yaml
+COPY config/prompt_templates/agent_system_prompt.yaml /app/config/prompt_templates/agent_system_prompt.yaml

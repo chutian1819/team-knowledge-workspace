@@ -26,8 +26,8 @@ builtin_agents:
       agent_mode: "quick-answer"
       system_prompt_id: "default_kb"
       context_template_id: "default_context"
-      temperature: 0.7
-      max_completion_tokens: 0
+      temperature: 0.2
+      max_completion_tokens: 16384
       web_search_enabled: true
       web_search_max_results: 5
       multi_turn_enabled: true
@@ -37,14 +37,63 @@ builtin_agents:
       faq_priority_enabled: true
       faq_direct_answer_threshold: 0.9
       faq_score_boost: 1.2
-      embedding_top_k: 10
+      embedding_top_k: 50
       keyword_threshold: 0.3
-      vector_threshold: 0.5
-      rerank_top_k: 10
-      rerank_threshold: 0.3
+      vector_threshold: 0.15
+      rerank_top_k: 20
+      rerank_threshold: 0.2
       enable_query_expansion: true
       enable_rewrite: true
       fallback_strategy: "model"
+
+  - id: "builtin-research-assistant"
+    avatar: ""
+    is_builtin: true
+    i18n:
+      default:
+        name: "Source & Wiki Assistant"
+        description: "Read-only Wiki context with original-source retrieval and citations"
+      zh-CN:
+        name: "资料问答"
+        description: "结合 Wiki 整理与原文检索，引用回到资料来源"
+      zh-TW:
+        name: "資料問答"
+        description: "結合 Wiki 整理與原文檢索，引用回到資料來源"
+      ja-JP:
+        name: "資料アシスタント"
+        description: "Wikiの整理内容と原文検索を組み合わせ、出典を確認します"
+      ko-KR:
+        name: "자료 도우미"
+        description: "위키의 정리 내용과 원문 검색을 결합해 출처를 확인합니다"
+    config:
+      agent_mode: "smart-reasoning"
+      agent_type: "hybrid-rag-wiki"
+      system_prompt_id: "research_wiki_rag_assistant"
+      temperature: 0.2
+      max_completion_tokens: 8192
+      max_iterations: 10
+      kb_selection_mode: "all"
+      retrieve_kb_only_when_mentioned: true
+      allowed_tools:
+        - "wiki_search"
+        - "wiki_read_page"
+        - "search_knowledge"
+        - "read_document"
+        - "list_documents"
+      mcp_selection_mode: "none"
+      skills_selection_mode: "none"
+      memory_enabled: false
+      web_search_enabled: false
+      reflection_enabled: false
+      multi_turn_enabled: true
+      history_turns: 5
+      retain_retrieval_history: false
+      citation_enabled: true
+      embedding_top_k: 20
+      keyword_threshold: 0.3
+      vector_threshold: 0.15
+      rerank_top_k: 10
+      rerank_threshold: 0.2
 
   - id: "builtin-smart-reasoning"
     avatar: ""

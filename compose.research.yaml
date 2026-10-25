@@ -2,8 +2,13 @@ name: ${RESEARCH_PROJECT:-context-workspace}
 
 # The only five services in this distribution. Optional upstream profiles are
 # intentionally not part of this file. Keep the upstream compose unchanged.
+x-bounded-logging: &bounded-logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
 services:
   frontend:
+    logging: *bounded-logging
     extends:
       file: docker-compose.yml
       service: frontend
@@ -15,6 +20,7 @@ services:
     ports: !override
       - "${RESEARCH_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8090}:80"
   app:
+    logging: *bounded-logging
     extends:
       file: docker-compose.yml
       service: app
@@ -26,13 +32,17 @@ services:
     env_file: !override
       - ${RESEARCH_ENV_FILE:-.env}
     volumes:
-      - ./config/builtin_models.yaml:/app/config/builtin_models.yaml:ro
+      - ${RESEARCH_BUILTIN_MODELS_FILE:-./config/builtin_models.yaml.example}:/app/config/builtin_models.yaml:ro
     build:
       context: .
       dockerfile: docker/Dockerfile.research-app
     ports: !reset []
     environment:
       - NEO4J_ENABLE=false
+      # Keep the backend authoritative even if a tunnel bypasses public-gateway.
+      # Invited users can still register; only anonymous self-serve signup is closed.
+      - WEKNORA_AUTH_REGISTRATION_MODE=${WEKNORA_AUTH_REGISTRATION_MODE:-invite_register}
+      - WEKNORA_AUTH_COMPLEX_PASSWORD_ENABLED=${WEKNORA_AUTH_COMPLEX_PASSWORD_ENABLED:-true}
       # Opt in to a separate Langfuse project (local optional stack or remote).
       - LANGFUSE_ENABLED=${LANGFUSE_ENABLED:-false}
       - OLLAMA_OPTIONAL=true
@@ -42,11 +52,14 @@ services:
       # service. These limits are for this local distribution only.
       - WEKNORA_DB_MAX_OPEN_CONNS=${WEKNORA_DB_MAX_OPEN_CONNS:-20}
       - WEKNORA_DB_MAX_IDLE_CONNS=${WEKNORA_DB_MAX_IDLE_CONNS:-5}
+      # Wiki shares the local machine with foreground retrieval and telemetry.
+      - WEKNORA_WIKI_ASYNQ_CONCURRENCY=${WEKNORA_WIKI_ASYNQ_CONCURRENCY:-1}
       - GOMEMLIMIT=${RESEARCH_APP_GO_MEMORY:-768MiB}
       # The native logger expects a template, not "json". Do not inherit
       # unrelated host tooling's LOG_FORMAT=json (which hides every message).
       - LOG_FORMAT=${RESEARCH_LOG_FORMAT:-}
   docreader:
+    logging: *bounded-logging
     extends:
       file: docker-compose.yml
       service: docreader
@@ -59,6 +72,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.research-docreader
   postgres:
+    logging: *bounded-logging
     extends:
       file: docker-compose.yml
       service: postgres
@@ -68,6 +82,7 @@ services:
     cpus: ${RESEARCH_POSTGRES_CPUS:-1.5}
     cpu_shares: 2048
   redis:
+    logging: *bounded-logging
     extends:
       file: docker-compose.yml
       service: redis

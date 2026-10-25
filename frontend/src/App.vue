@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { defineAsyncComponent, ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin, NotifyPlugin } from 'tdesign-vue-next'
 import ProtectedResourcePreview from '@/components/ProtectedResourcePreview.vue'
-import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
+const ManualKnowledgeEditor = defineAsyncComponent(() => import('@/components/manual-knowledge-editor.vue'))
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
+import { useUIStore } from '@/stores/ui'
 import { getCurrentUser, userInfoFromApi } from '@/api/auth'
 import { consumePendingTenantSwitchToast } from '@/utils/tenantSwitch'
 import { useRoleLabel } from '@/composables/useRoleLabel'
@@ -27,6 +28,9 @@ const { formatRole, roleIcon } = useRoleLabel()
 const router = useRouter()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
+const uiStore = useUIStore()
+const manualEditorRequested = ref(false)
+watch(() => uiStore.manualEditorVisible, visible => { if (visible) manualEditorRequested.value = true }, { immediate: true })
 
 const tdLocaleMap: Record<string, object> = {
   'en-US': enUSConfig,
@@ -280,7 +284,7 @@ onUnmounted(() => {
   <t-config-provider :globalConfig="tdGlobalConfig">
     <div id="app">
       <RouterView />
-      <ManualKnowledgeEditor />
+      <ManualKnowledgeEditor v-if="manualEditorRequested" />
       <ProtectedResourcePreview />
       <UploadConfirmHost />
     </div>

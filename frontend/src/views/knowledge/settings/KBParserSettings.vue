@@ -2,7 +2,6 @@
   <div class="kb-parser-settings" :class="{ 'kb-parser-settings--embedded': embedded }">
     <div v-if="!embedded" class="section-header">
       <h2>{{ $t('kbSettings.parser.title') }}</h2>
-      <p class="section-description">{{ $t('kbSettings.parser.description') }}</p>
     </div>
 
     <div v-if="loading" class="loading-inline">
@@ -62,6 +61,8 @@
         </div>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('kbSettings.parser.description') }}</p></footer>
   </div>
 </template>
 

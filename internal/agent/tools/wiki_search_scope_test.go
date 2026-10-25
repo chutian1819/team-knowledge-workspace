@@ -40,11 +40,13 @@ func TestWikiSearchScopedOverfetchesBeforeFiltering(t *testing.T) {
 	pages = append(pages, &types.WikiPage{
 		KnowledgeBaseID: "kb-1", Slug: "wanted", Title: "Wanted", Content: "engine",
 		PageType: "entity", SourceRefs: types.StringArray{"doc-wanted|Wanted"},
+		Status:       types.WikiPageStatusPublished,
+		PageMetadata: types.WithWikiSourceFingerprints(nil, map[string]string{"doc-wanted": "fixture-fingerprint"}),
 	})
 	service := &limitingWikiService{fakeWikiPageService: &fakeWikiPageService{
 		searchResults: map[string][]*types.WikiPage{"kb-1": pages},
 	}}
-	tool := NewWikiSearchTool(service, nil,
+	tool := NewWikiSearchTool(service, testWikiKnowledgeService(),
 		[]WikiScope{{KnowledgeBaseID: "kb-1", KnowledgeIDs: []string{"doc-wanted"}}}, NewWikiRouteResolver())
 
 	args, _ := json.Marshal(map[string]any{"query": "engine", "limit": 2})

@@ -2,7 +2,6 @@
   <div class="system-info">
     <div class="section-header">
       <h2>{{ $t('system.title') }}</h2>
-      <p class="section-description">{{ $t('system.sectionDescription') }}</p>
     </div>
 
     <!-- Loading state -->

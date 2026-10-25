@@ -405,7 +405,7 @@ const navGroups = computed<NavGroup[]>(() => {
     {
       key: 'account',
       label: t('settings.navGroups.account'),
-      items: pickItems(['general', 'userprofile', 'mymemory', 'envvars']),
+      items: pickItems(['general', 'userprofile', 'mymemory']),
     },
     {
       key: 'workspace',
@@ -417,7 +417,7 @@ const navGroups = computed<NavGroup[]>(() => {
       label: t('settings.navGroups.modelsRuntime'),
       items: pickItems(['models', 'websearch']),
     },
-    { key: 'tools', label: t('toolbox.title'), items: pickItems(['skills', 'mcp', 'browserconnection']) },
+    { key: 'tools', label: t('toolbox.title'), items: pickItems(['skills', 'mcp', 'browserconnection', 'envvars']) },
     {
       key: 'integrations',
       label: t('integrations.title'),
@@ -449,7 +449,7 @@ const navGroups = computed<NavGroup[]>(() => {
 })
 
 const showAdvancedSettings = ref(false)
-const advancedGroupKeys = new Set(['integrations', 'data_extensions', 'system_administration', 'platform'])
+const advancedGroupKeys = new Set(['workspace', 'models_runtime', 'tools', 'integrations', 'data_extensions', 'system_administration', 'platform'])
 const hasAdvancedSettings = computed(() => navGroups.value.some(group => advancedGroupKeys.has(group.key)))
 const visibleNavGroups = computed(() => navGroups.value.filter(group => !advancedGroupKeys.has(group.key) || showAdvancedSettings.value))
 watch(currentSection, key => {

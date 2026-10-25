@@ -30,7 +30,6 @@
           </template>
         </t-popup>
       </div>
-      <p class="section-description">{{ t('memorySettings.description') }}</p>
     </div>
 
     <!-- Workspace switch is off: say so plainly instead of showing a personal
@@ -376,6 +375,8 @@
         @current-change="handlePageChange"
       />
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('memorySettings.description') }}</p></footer>
   </div>
 </template>
 

@@ -17,7 +17,8 @@
 <body>
 <script>
 (function(){
-  var t=localStorage.getItem('WeKnora_theme')||'light';
+  var t='light';
+  try { t=localStorage.getItem('WeKnora_theme')||'light'; } catch (_) {}
   if(t==='system')t=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
   document.documentElement.setAttribute('theme-mode',t);
   /* 与 theme.css 中 --td-bg-color-page 一致，避免样式加载后整页背景从 #fff 跳到 #eee 触发重绘闪动 */
@@ -56,17 +57,42 @@
   } catch (e) {}
 })();
 </script>
+<div id="app">
+  <div id="startup-status" role="status" aria-live="polite" style="max-width:360px;margin:22vh auto;padding:24px;text-align:center;font:15px/1.8 system-ui,sans-serif;color:#69756e">
+    <p style="font-size:20px;color:inherit">正在打开知识工作台…</p>
+    <p id="startup-message">首次打开可能需要一点时间。</p>
+    <button id="startup-retry" type="button" hidden style="border:1px solid #ccd5ce;border-radius:8px;padding:8px 20px;background:transparent;color:inherit;font:inherit;cursor:pointer">重新加载</button>
+  </div>
+</div>
+<script>
+(function(){
+  function stalled(failed) {
+    var message=document.getElementById('startup-message');
+    var retry=document.getElementById('startup-retry');
+    if (!message || !retry) return;
+    message.textContent=failed?'页面资源加载失败，请检查网络后重试。':'连接较慢，正在加载页面。你也可以重试。';
+    retry.hidden=false;
+  }
+  document.getElementById('startup-retry').onclick=function(){window.location.reload();};
+  window.addEventListener('error',function(event){
+    var target=event.target;
+    if(target && (target.tagName==='SCRIPT' || target.tagName==='LINK')) stalled(true);
+  },true);
+  window.addEventListener('weknora:startup-error',function(){stalled(true);});
+  setTimeout(function(){stalled(false);},12000);
+})();
+</script>
 <script src="/config.js"></script>
 <!--
   离线部署兼容：提前本地加载 tdesign-icons SVG sprite，避免 tdesign-vue-next 的
   <t-icon> 运行时向 https://tdesign.gtimg.com 发起请求（见 issue #867 / #897）。
   升级 tdesign-icons-vue-next 时需同步更新 public/tdesign-icons/<version>/fonts/index.js。
 -->
-<script src="/tdesign-icons/0.4.1/fonts/index.js"></script>
-<div id="app"></div>
+<script defer src="/tdesign-icons/0.4.1/fonts/index.js"></script>
 <script>
 (function(){
-  var t=localStorage.getItem('WeKnora_theme')||'light';
+  var t='light';
+  try { t=localStorage.getItem('WeKnora_theme')||'light'; } catch (_) {}
   if(t==='system')t=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
   var bg=t==='dark'?'#161c19':'#f6f7f5';
   var el=document.getElementById('app');

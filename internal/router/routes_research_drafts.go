@@ -6,6 +6,12 @@ import (
 )
 
 func RegisterResearchDraftRoutes(r *gin.RouterGroup, h *handler.ResearchDraftHandler, g *rbacGuards) {
+	library := g.apiKeyGroup(r.Group("/research"), apiKeyRetrieve(apiKeyFullAccess()))
+	library.GET("/writing-library", g.Viewer(), h.WritingLibraries)
+	library.GET("/templates", g.Viewer(), h.Templates)
+	packages := g.apiKeyGroup(r.Group("/research/writing-packages"), apiKeyFullAccess())
+	packages.POST("", g.Admin(), h.PublishWritingPackage)
+	packages.POST("/:package_id/revoke", g.Admin(), h.RevokeWritingPackage)
 	research := g.apiKeyGroup(r.Group("/knowledgebase/:kb_id/research"), apiKeyIngest(apiKeyFullAccess()))
 	read := research.With(apiKeyRetrieve(apiKeyFullAccess()))
 	read.GET("/templates", g.Viewer(), g.KBAccessRead("kb_id"), h.Templates)
@@ -31,7 +37,7 @@ func RegisterResearchDraftRoutes(r *gin.RouterGroup, h *handler.ResearchDraftHan
 	read.GET("/drafts/:draft_id/revisions", g.Viewer(), g.KBAccessRead("kb_id"), h.Revisions)
 	research.POST("/drafts/:draft_id/revert", g.Contributor(), g.KBAccessWrite("kb_id"), h.Revert)
 	research.POST("/drafts/:draft_id/exports", g.Viewer(), g.KBAccessRead("kb_id"), h.Export)
-	research.POST("/asset-exports", g.Contributor(), g.KBAccessWrite("kb_id"), h.AssetExport)
+	read.POST("/asset-exports", g.Viewer(), g.KBAccessRead("kb_id"), h.AssetExport)
 	read.GET("/exports", g.Viewer(), g.KBAccessRead("kb_id"), h.Exports)
 	read.GET("/exports/:export_id", g.Viewer(), g.KBAccessRead("kb_id"), h.ExportStatus)
 	read.GET("/exports/:export_id/download", g.Viewer(), g.KBAccessRead("kb_id"), h.Download)

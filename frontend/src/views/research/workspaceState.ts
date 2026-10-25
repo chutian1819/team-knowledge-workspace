@@ -20,6 +20,12 @@ export function sourceState(item: SourceItem, searchable = true): { label: strin
 interface SourceCollection {
   embedding_model_id?: string
   indexing_strategy?: { vector_enabled?: boolean; keyword_enabled?: boolean; wiki_enabled?: boolean }
+  capabilities?: { wiki?: boolean }
+  wiki_config?: { research_only?: boolean }
+}
+export function collectionWikiEnabled(kb?: SourceCollection): boolean {
+  return !!kb && !kb.wiki_config?.research_only
+    && (kb.capabilities?.wiki ?? kb.indexing_strategy?.wiki_enabled) === true
 }
 export function quickNotePublishingReady(kb?: SourceCollection): boolean {
   if (!kb) return false

@@ -595,6 +595,7 @@
     placement="right" attach="body" :show-overlay="true" :close-btn="true" :close-on-overlay-click="true"
     class="wiki-graph-drawer">
     <template v-if="wikiDrawerPage">
+      <p class="wiki-derived-label">{{ $t('agentStream.citation.wikiDerivedContent') }}</p>
       <div class="wiki-reader-meta"
         style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
         <div style="display: flex; align-items: center; gap: 12px;">
@@ -609,16 +610,26 @@
         <t-link
           theme="primary"
           hover="color"
-          :href="wikiGraphHref"
+          :href="wikiPageHref"
           target="_blank"
           rel="noopener noreferrer"
         >
-          <template #prefixIcon><t-icon name="chart-bubble" /></template>
-          {{ $t('knowledgeEditor.wikiBrowser.viewInGraph') }}
+          <template #prefixIcon><t-icon name="book-open" /></template>
+          {{ $t('agentStream.citation.wikiOpenPage') }}
         </t-link>
       </div>
       <div ref="wikiDrawerBodyRef" class="wiki-reader-body" v-html="wikiDrawerContent" @click="handleWikiDrawerClick">
       </div>
+      <footer v-if="wikiDrawerPage.source_refs?.length && !embeddedMode" class="wiki-source-footer">
+        <span class="wiki-source-heading">{{ $t('knowledgeEditor.wikiBrowser.sources') }}</span>
+        <span v-if="wikiSourcesLoading" class="wiki-source-note">{{ $t('common.loading') }}</span>
+        <a v-for="source in wikiSources" :key="source.id" :href="wikiSourceHref(source)"
+          target="_blank" rel="noopener noreferrer" class="wiki-source-link">
+          {{ source.title || source.file_name || $t('knowledgeEditor.wikiBrowser.sources') }}
+          <t-icon name="jump" size="12px" />
+        </a>
+        <small v-if="!wikiSourcesLoading && wikiSourcesUnavailable" class="wiki-source-note">{{ $t('agentStream.citation.wikiSourcesUnavailable') }}</small>
+      </footer>
     </template>
   </t-drawer>
   <ChatArtifactsDrawer
@@ -661,6 +672,8 @@ import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHig
 import { resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
+import { batchQueryKnowledge } from '@/api/knowledge-base';
+import { resolveWikiKnowledgeBaseId, wikiSourceIds, verifiedWikiSources, type WikiSourceDocument } from '@/utils/wikiNavigation';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useUIStore } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
@@ -870,6 +883,10 @@ const wikiDrawerVisible = ref(false);
 const wikiDrawerPage = ref<WikiPage | null>(null);
 const wikiDrawerBodyRef = ref<HTMLElement | null>(null);
 const currentWikiKbId = ref<string>('');
+const wikiSources = ref<WikiSourceDocument[]>([]);
+const wikiSourcesLoading = ref(false);
+const wikiSourcesUnavailable = ref(false);
+let wikiDrawerRequest = 0;
 
 function getTypeTheme(type: string): string {
   const map: Record<string, string> = {
@@ -922,22 +939,61 @@ watch(wikiDrawerContent, async () => {
 
 const openWikiDrawer = async (kbId: string, slug: string) => {
   if (!kbId || !slug) return;
+  const request = ++wikiDrawerRequest;
   try {
-    currentWikiKbId.value = kbId;
     const res = await getWikiPage(kbId, slug);
-    wikiDrawerPage.value = (res as any).data || res as any;
+    if (request !== wikiDrawerRequest) return;
+    const page = (res as any).data || res as any;
+    if (page?.knowledge_base_id !== kbId || page?.slug !== slug) throw new Error('Wiki page identity mismatch');
+    currentWikiKbId.value = kbId;
+    wikiDrawerPage.value = page;
+    wikiSources.value = [];
+    wikiSourcesUnavailable.value = false;
     wikiDrawerVisible.value = true;
+    if (!props.embeddedMode) await loadWikiSources(page, request);
   } catch (e) {
+    if (request !== wikiDrawerRequest) return;
+    wikiSourcesLoading.value = false;
     console.error(`Failed to load page ${slug}:`, e);
     MessagePlugin.warning(t('agentStream.citation.loadFailed'));
   }
 };
 
-const wikiGraphHref = computed(() => {
+async function loadWikiSources(page: WikiPage, request: number) {
+  const ids = wikiSourceIds(page.source_refs);
+  wikiSourcesLoading.value = ids.length > 0;
+  const documents: WikiSourceDocument[] = [];
+  try {
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const query = new URLSearchParams();
+      ids.slice(offset, offset + 100).forEach(id => query.append('ids', id));
+      const res: any = await batchQueryKnowledge(query.toString(), page.knowledge_base_id);
+      if (request !== wikiDrawerRequest) return;
+      if (Array.isArray(res?.data)) documents.push(...res.data);
+    }
+  } catch {
+    // Deleted or inaccessible sources never acquire guessed links.
+  } finally {
+    if (request === wikiDrawerRequest) {
+      wikiSources.value = verifiedWikiSources(page.knowledge_base_id, page.source_refs, documents);
+      wikiSourcesUnavailable.value = wikiSources.value.length < ids.length;
+      wikiSourcesLoading.value = false;
+    }
+  }
+}
+
+function wikiSourceHref(source: WikiSourceDocument): string {
+  return router.resolve({
+    path: `/platform/knowledge-bases/${source.knowledge_base_id}`,
+    query: { knowledge_id: source.id },
+  }).href;
+}
+
+const wikiPageHref = computed(() => {
   if (!currentWikiKbId.value || !wikiDrawerPage.value?.slug) return '';
   return router.resolve({
     path: `/platform/knowledge-bases/${currentWikiKbId.value}`,
-    query: { tab: 'graph', slug: wikiDrawerPage.value.slug },
+    query: { tab: 'wiki', slug: wikiDrawerPage.value.slug },
   }).href;
 });
 
@@ -2261,48 +2317,11 @@ const handleCitationActivate = (el: HTMLElement) => {
   }
 };
 
-const getKbIdForWiki = (slug: string): string => {
-  if (route.params.kbId) return route.params.kbId as string;
-
-  // The backend ships `found_kbs` as a map<slug, string[]> — a single slug can
-  // legitimately resolve to more than one KB when multiple wiki KBs are in
-  // scope. For navigation we just pick the first one; cross-KB disambiguation
-  // (if ever needed) can layer on top. We also defensively handle the legacy
-  // string shape in case older tool outputs are still cached in a session.
-  const pickKbId = (v: unknown): string => {
-    if (!v) return '';
-    if (typeof v === 'string') return v;
-    if (Array.isArray(v)) {
-      for (const item of v) {
-        if (typeof item === 'string' && item) return item;
-      }
-    }
-    return '';
-  };
-
-  // Try to extract from agent event stream (retrieval pipeline). Walk
-  // backwards so we prefer the most recent tool call's mapping.
-  if (props.session?.agentEventStream) {
-    for (let i = props.session.agentEventStream.length - 1; i >= 0; i--) {
-      const event = props.session.agentEventStream[i];
-      const foundKbs = event?.tool_data?.found_kbs;
-      if (event.type === 'tool_call' && foundKbs) {
-        const hit = pickKbId(foundKbs[slug]);
-        if (hit) return hit;
-      }
-    }
-  }
-
-  // Fallbacks
-  const selectedKbs = settingsStore.getSelectedKnowledgeBases();
-  if (selectedKbs && selectedKbs.length > 0) return selectedKbs[0];
-
-  if (authStore.knowledgeBases && authStore.knowledgeBases.length > 0) {
-    return authStore.knowledgeBases[0].id;
-  }
-
-  return '';
-};
+const getKbIdForWiki = (slug: string): string => resolveWikiKnowledgeBaseId(
+  slug,
+  props.session?.agentEventStream || [],
+  typeof route.params.kbId === 'string' ? route.params.kbId : '',
+);
 
 const onRootClick = (e: Event) => {
   const target = e.target as HTMLElement;
@@ -3143,6 +3162,29 @@ const handleAddToKnowledge = (answerEvent: any) => {
 </script>
 
 <style lang="less" scoped>
+.wiki-derived-label,
+.wiki-source-note {
+  color: var(--td-text-color-placeholder);
+  font-size: var(--app-text-sm);
+}
+.wiki-derived-label { margin: 0 0 10px; }
+.wiki-source-footer {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--td-component-stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--app-text-md);
+}
+.wiki-source-heading { color: var(--td-text-color-secondary); }
+.wiki-source-link {
+  color: var(--td-brand-color);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.wiki-source-link:hover { text-decoration: underline; }
+
 @import '../../../components/css/chat-markdown.less';
 @import '../../../components/css/chat-message-shared.less';
 @import '../../../components/css/chat-citations.less';

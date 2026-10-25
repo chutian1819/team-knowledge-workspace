@@ -101,6 +101,9 @@ export default defineConfig({
         embed: resolve(__dirname, 'embed.html'),
       },
       output: {
+        // Keep shared Vue/runtime helpers out of optional diagram/highlight
+        // chunks, otherwise the entry point downloads those whole chunks.
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           if (id.includes('mermaid') || id.includes('/dagre') || id.includes('cytoscape')) {

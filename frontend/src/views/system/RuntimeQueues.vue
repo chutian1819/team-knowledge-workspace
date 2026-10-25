@@ -3,7 +3,6 @@
     <header class="section-header rq-header">
       <div class="rq-title-block">
         <h2>{{ t('system.globalSettings.runtime.title') }}</h2>
-        <p class="section-description">{{ t('system.globalSettings.runtime.description') }}</p>
       </div>
       <div class="rq-actions">
         <label class="rq-auto-refresh">
@@ -503,6 +502,8 @@
         </div>
       </section>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('system.globalSettings.runtime.description') }}</p></footer>
   </div>
 </template>
 

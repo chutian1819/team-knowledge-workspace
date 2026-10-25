@@ -1812,7 +1812,10 @@ export default {
     citation: {
       notFound: '未找到内容',
       loadFailed: '加载失败',
-      noKbForWiki: '无法识别关联的知识库，无法打开 Wiki'
+      wikiDerivedContent: 'Wiki 整理内容',
+      wikiOpenPage: '打开 Wiki',
+      wikiSourcesUnavailable: '部分来源已删除或不可访问。',
+      noKbForWiki: '无法唯一确定关联资料库，请从资料库打开 Wiki。'
     },
     tools: {
       searchKnowledge: '知识库检索',
@@ -2919,6 +2922,19 @@ export default {
     pinned: '已置顶'
   },
   platform: {
+    writingJourney: {
+          "headline": "让每次改稿，成为团队可复用的经验。",
+          "description": "从长程写作中学习，把审阅确认的方法带到下一次任务，再脱敏分享给团队。",
+          "learnTitle": "长程写作复盘学习",
+          "learnDescription": "记录多轮要求与版本差异，提炼候选方法。",
+          "reviewTitle": "经验沉淀",
+          "reviewDescription": "人工审阅确认，积累可管理的写作经验。",
+          "reuseTitle": "跨任务复用",
+          "reuseDescription": "新对话、新文稿按需选择，保留使用版本。",
+          "shareTitle": "脱敏后团队共享",
+          "shareDescription": "只分享审阅后的方法，不附带原稿和修改记录。",
+          "demo": "查看完整演示案例"
+    },
     subtitle: '团队知识协作平台',
     description: '集中管理团队资料，检索内容，协作整理知识。',
     rag: '知识问答',
@@ -7782,8 +7798,8 @@ export default {
         desc: '围绕知识库内容提问，并查看回答引用的资料。'
       },
       knowledge: {
-        title: '创建你的知识库',
-        desc: '上传文档、网页或 FAQ，解析后可检索与引用。'
+        title: '收集与管理资料',
+        desc: '在我的资料保存文件、网页和笔记，在团队项目查看共享资料。'
       },
       welcome: {
         title: '欢迎使用 WeKnora',

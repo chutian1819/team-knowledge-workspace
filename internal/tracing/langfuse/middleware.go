@@ -53,7 +53,7 @@ func GinMiddleware() gin.HandlerFunc {
 		}
 		if isResearchMutation(c.Request.Method, c.FullPath()) {
 			delete(opts.Metadata, "http.query")
-			for _, name := range []string{"kb_id", "draft_id", "proposal_id", "event_id", "rule_id"} {
+			for _, name := range []string{"kb_id", "draft_id", "proposal_id", "event_id", "rule_id", "job_id", "package_id"} {
 				if value := c.Param(name); value != "" {
 					opts.Metadata[name] = value
 				}
@@ -181,7 +181,17 @@ func extractSessionID(c *gin.Context) string {
 }
 
 func isResearchMutation(method, path string) bool {
-	if (method != "POST" && method != "PUT") || !strings.HasPrefix(path, "/api/v1/knowledgebase/") {
+	if method != "POST" && method != "PUT" {
+		return false
+	}
+	if strings.HasPrefix(path, "/api/v1/research/capture/") {
+		return strings.HasSuffix(path, "/bookmarks/import") || strings.HasSuffix(path, "/share") ||
+			strings.HasSuffix(path, "/retry") || strings.Contains(path, "/sources/") && strings.HasSuffix(path, "/file")
+	}
+	if path == "/api/v1/research/writing-packages" || path == "/api/v1/research/writing-packages/:package_id/revoke" {
+		return method == "POST"
+	}
+	if !strings.HasPrefix(path, "/api/v1/knowledgebase/") {
 		return false
 	}
 	return !strings.Contains(path, "/exports") && (strings.Contains(path, "/research/drafts") || strings.Contains(path, "/research/writing-rules"))

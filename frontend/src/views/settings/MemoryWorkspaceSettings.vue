@@ -2,7 +2,6 @@
   <div class="memory-workspace-settings">
     <div class="section-header">
       <h2>{{ t('memoryWorkspaceSettings.title') }}</h2>
-      <p class="section-description">{{ t('memoryWorkspaceSettings.description') }}</p>
     </div>
 
     <!-- The switch defaults to off because memory retains what users say
@@ -195,6 +194,8 @@
         </div>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('memoryWorkspaceSettings.description') }}</p></footer>
   </div>
 </template>
 

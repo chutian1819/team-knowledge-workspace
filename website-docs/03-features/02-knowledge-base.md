@@ -102,7 +102,20 @@
 
 ### 批量下载原始文件
 
-勾选文档后点击「批量下载」，所选文件的原始文件会打包为 ZIP，并保留知识库中的文件夹结构，解压后可按文件夹重新上传。每批最多 200 个文档、原始文件合计不超过 512 MiB；网页导入等没有原始文件的条目会被跳过。「全选已加载」只包含当前已加载的文档。批量下载与单个文件下载的权限相同，需要 Contributor 及以上且对知识库有编辑权限。
+在知识库或资料集页面点击「下载资料」，或勾选后点击「批量下载 / 下载所选」，可以选择下载所选文件、文件夹（包含所有子文件夹）或整个知识库。文件夹与整库范围由服务端查询，不受当前页、搜索或筛选条件影响。「全选已加载」仍然只选择已加载的文档；需要完整下载时应在弹窗选择文件夹或整个知识库。
+
+提供两种内容格式：
+
+- **原始文件 ZIP**：保留原有文件夹结构；手动笔记保存为 Markdown，无原件的网页在 `manifest.json` 中标明 `no_original_file`。
+- **Agent 离线资料包**：包含原件、可读 Markdown、归档图片、历史版本、来源清单和 `AGENT_README.md`，解压后可交给自己的 Agent。清单保留来源 ID、标题、链接、文件夹、处理状态和版本信息；没有可读正文时明确标注 `text_status: unavailable`。
+
+弹窗使用后台任务，每包最多 1000 份资料、全部内容合计不超过 200 MiB（包括图片与历史版本）；超过限制时请按文件夹或所选文件分批下载。任务记录支持查看状态和下载；打包失败不会返回残缺压缩包。
+
+下载权限独立于编辑权限。知识库共享设置提供「允许下载」开关，授权后只读团队成员也可下载，仍不可编辑、移动或删除资料。撤销下载权限、取消共享或退出项目后，原有资料包也不能继续通过平台下载；已下载到本地的副本无法远程收回。现有编辑共享在数据库升级时保留下载能力，现有只读共享默认不开放下载。共享智能体的可读权限不会自动赋予原件下载权限。
+
+API：`POST /knowledgebase/:kb_id/research/asset-exports` 接收 `{scope: "selected" | "folder" | "all", mode: "agent" | "originals", ids?: string[], folder_path?: string}`；`ids` 只用于所选文件，`folder_path` 只用于文件夹。通过 `GET /knowledgebase/:kb_id/research/exports` 查询记录，并在任务 ready 后使用 `/exports/:export_id/download` 下载。
+
+兼容原有 `POST /knowledge-bases/:id/knowledge/batch-download`，仍以最多 200 个显式 ID、512 MiB 同步返回原件 ZIP，现同样使用独立下载权限。
 
 ## 查看活动与用量
 
@@ -350,7 +363,7 @@ stateDiagram-v2
 | POST | `/knowledge-bases/:id/knowledge/url` | URL 导入 | 同上 |
 | POST | `/knowledge-bases/:id/knowledge/manual` | 手动 Markdown 知识 | 同上 |
 | GET | `/knowledge-bases/:id/knowledge` | 列表（分页 + 过滤 + 排序） | Viewer+ + KBAccessRead |
-| POST | `/knowledge-bases/:id/knowledge/batch-download` | 批量下载原始文件（ZIP） | Contributor+ + KBAccessWrite |
+| POST | `/knowledge-bases/:id/knowledge/batch-download` | 批量下载原始文件（ZIP） | 独立下载权限 |
 | GET / PUT | `/knowledge-bases/:id/knowledge/folders` | 文件夹树 / 重命名或移动文件夹 | Viewer+ + KBAccessRead / OwnedKBOrAdmin + KBAccessWrite |
 | DELETE | `/knowledge-bases/:id/knowledge` | 清空 KB 内容 | Admin + KBAccessWrite |
 | GET | `/knowledge/:id`、`/knowledge/batch` | 详情 / 批量获取 | Viewer+ |
@@ -480,7 +493,7 @@ type KnowledgeTagRelation struct { KnowledgeID, TagID string } // 多对多
 | 路径校验 | `ValidateKBScopedStoragePath()` | 文件路径必须落在该 KB 的授权存储范围内（防路径穿越 / 越权读取） |
 | 大小限制 | GetFile 响应体限制 | 防止超大文件拖垮预览 |
 
-测试用例明确验证：HTML 文件即使内容是 `<script>alert(1)</script>`，也只会作为二进制附件传输。下载端点（`/knowledge/:id/download` 与批量下载 `/knowledge-bases/:id/knowledge/batch-download`）要求更高的 Contributor+ 且走 KBAccessWrite 门禁。
+测试用例明确验证：HTML 文件即使内容是 `<script>alert(1)</script>`，也只会作为二进制附件传输。下载端点（`/knowledge/:id/download` 与批量下载 `/knowledge-bases/:id/knowledge/batch-download`）使用独立下载权限校验；仅可读或仅通过共享智能体可访问并不代表允许下载原件。
 
 预览返回的是原始文件本身，通过只读共享（组织共享的 viewer、经共享智能体可见）访问时同样可以预览。「只有 Editor 及以上才能下载」是产品上的便利性限制，不是访问控制边界：能读到一个 KB 的人，就能拿到其中的原文件。
 

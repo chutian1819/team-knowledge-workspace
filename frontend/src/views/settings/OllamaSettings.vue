@@ -2,7 +2,6 @@
   <div class="ollama-settings">
     <div class="section-header">
       <h2>{{ $t('ollamaSettings.title') }}</h2>
-      <p class="section-description">{{ $t('ollamaSettings.description') }}</p>
     </div>
 
     <div class="settings-group">
@@ -172,6 +171,8 @@
         <p class="empty-text">{{ $t('ollamaSettings.installed.empty') }}</p>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('ollamaSettings.description') }}</p></footer>
   </div>
 </template>
 

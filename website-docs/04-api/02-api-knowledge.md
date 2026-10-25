@@ -356,7 +356,7 @@ curl "$BASE/api/v1/knowledge-bases/kb-1/knowledge?page=1&parse_status=completed"
 
 ### POST /api/v1/knowledge-bases/:id/knowledge/batch-download
 
-用途：把同一知识库中的多个文档原始文件打包为 ZIP 下载。权限与单文件下载相同：Contributor+ 且 KB write（组织共享 Viewer 不可下载）；API key `retrieve`/full。
+用途：把同一知识库中的多个文档原始文件打包为 ZIP 下载。需要独立下载权限，组织共享只读成员可经 `allow_download` 授权下载；API key `retrieve`/full，仍受知识库白名单限制。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -557,7 +557,7 @@ curl -X POST $BASE/api/v1/knowledge/k-1/cancel-parse -H "Authorization: Bearer $
 
 ### GET /api/v1/knowledge/:id/download
 
-用途：下载原始源文件（比预览更严格：Contributor+ 且 KB write；组织共享 Viewer 不可下载源文件）。API key `retrieve`/full。
+用途：下载原始源文件。需要独立下载权限；只读共享成员在 `allow_download` 开启后可以下载，并不会获得编辑权限。仅可预览或通过共享智能体可读并不足以下载原件。API key `retrieve`/full。
 
 响应：200 二进制流（`application/octet-stream`）。
 

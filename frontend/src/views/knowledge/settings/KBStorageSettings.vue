@@ -2,7 +2,6 @@
   <div class="kb-storage-settings">
     <div class="section-header">
       <h2>{{ $t('kbSettings.storage.title') }}</h2>
-      <p class="section-description">{{ $t('kbSettings.storage.selectDescription') }}</p>
     </div>
     <div v-if="loading" class="loading-inline"><t-loading size="small" /><span>{{ $t('kbSettings.storage.loading') }}</span></div>
     <div v-else class="settings-group">
@@ -30,6 +29,8 @@
         </div>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('kbSettings.storage.selectDescription') }}</p></footer>
   </div>
 </template>
 

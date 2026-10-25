@@ -1540,6 +1540,8 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     await startStream({
         session_id: session_id.value,
         knowledge_base_ids: kbIds,
+        writing_rule_ids: props.embeddedMode ? [] : [...useSettingsStoreInstance.selectedWritingRuleIds],
+        writing_template_id: props.embeddedMode ? "" : useSettingsStoreInstance.writingTemplateId,
         knowledge_ids: knowledgeIds,
         agent_enabled: agentEnabled,
         agent_id: selectedAgentId,

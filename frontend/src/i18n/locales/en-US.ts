@@ -411,8 +411,8 @@ export default {
         desc: 'A few quick steps to get you familiar with knowledge bases, chat and agents. Click "Next" to begin.'
       },
       knowledge: {
-        title: 'Create your knowledge base',
-        desc: 'Everything starts here: upload documents, web pages or FAQs and WeKnora parses and indexes them automatically. Click here to open knowledge bases.'
+        title: 'Collect and organize sources',
+        desc: 'Save files, links and notes in My Library. Find shared sources in Team Projects.'
       },
       chat: {
         title: 'Start an AI chat',
@@ -5248,6 +5248,19 @@ export default {
     }
   },
   platform: {
+    writingJourney: {
+          "headline": "Turn every revision into knowledge your team can reuse.",
+          "description": "Learn from extended writing, review the lessons, reuse them in new tasks, and share redacted guidance.",
+          "learnTitle": "Learn from revisions",
+          "learnDescription": "Capture instructions and version changes to suggest reusable methods.",
+          "reviewTitle": "Build a writing library",
+          "reviewDescription": "Review and confirm suggestions before adding them to your library.",
+          "reuseTitle": "Reuse across tasks",
+          "reuseDescription": "Choose guidance for a new chat or draft and retain its version.",
+          "shareTitle": "Share reviewed guidance",
+          "shareDescription": "Share redacted methods without original drafts or revision records.",
+          "demo": "View the complete example"
+    },
     subtitle: 'Team knowledge workspace',
     description: 'Manage team resources, find information, and organize knowledge together.',
     rag: 'RAG Enhanced Generation',
@@ -6378,7 +6391,10 @@ export default {
     citation: {
       notFound: 'Content not found',
       loadFailed: 'Failed to load',
-      noKbForWiki: 'Unable to identify associated knowledge base. Cannot open Wiki.'
+      wikiDerivedContent: 'Wiki synthesis',
+      wikiOpenPage: 'Open Wiki',
+      wikiSourcesUnavailable: 'Some sources were deleted or are unavailable.',
+      noKbForWiki: 'The Wiki knowledge base is unknown or ambiguous. Open the page from its knowledge base.'
     },
     toolSummary: {
       getDocument: 'Get document: {title}',

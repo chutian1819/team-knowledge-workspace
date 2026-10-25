@@ -24,12 +24,23 @@ export interface Proposal {
   instruction?: string; writing_rules?: WritingRuleSnapshot[];
   source_versions?: Record<string, unknown> & { _retrieval?: RetrievalEvidence };
 }
-export interface WritingRuleSnapshot { id: string; version: number; name: string; instruction: string }
+export interface WritingRuleSnapshot { id: string; version: number; name: string; instruction: string; knowledge_base_id?: string; package_id?: string }
 export interface WritingRule {
+  library_name?: string; library_id?: string; package_id?: string;
   id: string; knowledge_base_id: string; name: string; instruction: string; template_id: string;
   status: 'candidate' | 'active' | 'revoked'; version: number;
   source_page_id?: string; source_proposal_id?: string; source_event_id?: string; created_by?: string; created_at?: string; updated_at?: string;
 }
+export interface WritingLibrary { knowledge_base_id: string; name: string; shared: boolean; can_edit: boolean; rules: WritingRule[]; package_id?: string; description?: string; organization_id?: string; organization_name?: string; package_version?: number; package_status?: 'published' | 'revoked'; can_manage?: boolean; available?: boolean }
+export const listWritingLibraries = () => get<Envelope<WritingLibrary[]>>('/api/v1/research/writing-library')
+export const writingLibraryKey = (library: WritingLibrary) => library.package_id ? `package:${library.package_id}` : library.knowledge_base_id
+export const libraryWritingRules = (libraries: WritingLibrary[]) => libraries.flatMap(library => library.rules.map(rule => ({ ...rule, library_name: library.package_id ? `${library.name} · ${library.organization_name || '团队分享'}` : library.name, library_id: writingLibraryKey(library) })))
+export const listWritingTemplates = () => get<Envelope<ResearchTemplate[]>>('/api/v1/research/templates')
+export interface WritingPackageEntry { source_rule_id: string; source_version: number; name: string; instruction: string; reviewed: boolean }
+export interface WritingPackagePublish { idempotency_key: string; organization_id: string; name: string; description: string; confirm_no_source: boolean; entries: WritingPackageEntry[] }
+export interface WritingPackage { id: string; name: string; description: string; organization_id: string; status: 'published' | 'revoked'; version: number }
+export const publishWritingPackage = (data: WritingPackagePublish) => post<Envelope<WritingPackage>>('/api/v1/research/writing-packages', data)
+export const revokeWritingPackage = (id: string, baseVersion: number) => post<Envelope<WritingPackage>>(`/api/v1/research/writing-packages/${encodeURIComponent(id)}/revoke`, { base_version: baseVersion })
 export interface WritingEvent {
   id: string; page_id: string; kind: string; instruction?: string;
   base_version: number; result_version?: number; base_content?: string; content?: string;
@@ -41,7 +52,8 @@ export type WritingRating = 'useful' | 'useless' | 'misapplied'
 export interface WritingFeedback {
   rule_id: string; proposal_id: string; rating: WritingRating; reason: string; created_by: string; is_mine?: boolean; updated_at?: string;
 }
-export interface ExportJob { id: string; page_id?: string; status: string; format?: string; error?: string; filename?: string; file_name?: string }
+export interface DownloadMetadata { mode: string; scope: string; folder_path?: string; document_count?: number; research_draft_count?: number }
+export interface ExportJob { id: string; page_id?: string; status: string; format?: string; error?: string; filename?: string; file_name?: string; created_at?: string; updated_at?: string; download?: DownloadMetadata }
 const capture = '/api/v1/research/capture'
 const research = (kbId: string) => `/api/v1/knowledgebase/${encodeURIComponent(kbId)}/research`
 const draft = (kbId: string, id: string) => `${research(kbId)}/drafts/${encodeURIComponent(id)}`
@@ -77,7 +89,7 @@ export const listDraftRevisions = (kbId: string, id: string) => get<any>(`${draf
 export const revertDraft = (kbId: string, id: string, version: number, baseVersion: number) => post<Envelope<WikiPage>>(`${draft(kbId, id)}/revert`, { version, base_version: baseVersion })
 export const exportDraft = (kbId: string, id: string, format: string) => post<Envelope<ExportJob>>(`${draft(kbId, id)}/exports`, { format })
 export const getDraftExport = (kbId: string, exportId: string) => get<Envelope<ExportJob>>(`${research(kbId)}/exports/${exportId}`)
-export const downloadDraftExport = (kbId: string, exportId: string) => getDown(`${research(kbId)}/exports/${exportId}/download`)
+export const downloadDraftExport = (kbId: string, exportId: string) => getDown(`${research(kbId)}/exports/${exportId}/download`, { timeout: 300000 })
 
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -117,5 +129,6 @@ export const replaceSourceFile = (kbId: string, knowledgeId: string, file: File,
     onUploadProgress,
   })
 }
-export const exportProjectAssets = (kbId: string) => post<Envelope<ExportJob>>(`${research(kbId)}/asset-exports`, {})
+export interface KnowledgeDownloadOptions { scope: 'selected' | 'folder' | 'all'; ids?: string[]; folder_path?: string; mode: 'agent' | 'originals' }
+export const exportProjectAssets = (kbId: string, options?: KnowledgeDownloadOptions) => post<Envelope<ExportJob>>(`${research(kbId)}/asset-exports`, options || {})
 export const listExports = (kbId: string, pageId?: string) => get<Envelope<ExportJob[]>>(`${research(kbId)}/exports${pageId ? `?page_id=${encodeURIComponent(pageId)}` : ''}`)

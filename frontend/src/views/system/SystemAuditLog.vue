@@ -3,7 +3,6 @@
     <header class="section-header audit-page-header">
       <div class="audit-page-header__title">
         <h2>{{ t('system.globalSettings.audit.tabLabel') }}</h2>
-        <p class="section-description">{{ t('system.globalSettings.audit.description') }}</p>
       </div>
       <button
         type="button"
@@ -167,6 +166,8 @@
         </section>
       </template>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('system.globalSettings.audit.description') }}</p></footer>
   </div>
 </template>
 

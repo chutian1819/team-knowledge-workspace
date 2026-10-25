@@ -205,7 +205,8 @@ type KnowledgeBaseShare struct {
 	// Original tenant ID of the knowledge base (for cross-tenant embedding model access)
 	SourceTenantID uint64 `json:"source_tenant_id" gorm:"not null;index"`
 	// Permission level (admin/editor/viewer)
-	Permission OrgMemberRole `json:"permission" gorm:"type:varchar(32);not null;default:'viewer'"`
+	Permission    OrgMemberRole `json:"permission" gorm:"type:varchar(32);not null;default:'viewer'"`
+	AllowDownload bool          `json:"allow_download" gorm:"not null;default:false"`
 	// Creation time
 	CreatedAt time.Time `json:"created_at"`
 	// Last updated time
@@ -225,6 +226,7 @@ func (KnowledgeBaseShare) TableName() string {
 
 // SharedKnowledgeBaseInfo represents a shared knowledge base with additional sharing info
 type SharedKnowledgeBaseInfo struct {
+	CanDownload    bool           `json:"can_download"`
 	SharedByUserID string         `json:"shared_by_user_id,omitempty"`
 	KnowledgeBase  *KnowledgeBase `json:"knowledge_base"`
 	ShareID        string         `json:"share_id"`
@@ -389,13 +391,15 @@ type InviteMemberRequest struct {
 
 // ShareKnowledgeBaseRequest represents a request to share a knowledge base
 type ShareKnowledgeBaseRequest struct {
+	AllowDownload  *bool         `json:"allow_download"`
 	OrganizationID string        `json:"organization_id" binding:"required"`
 	Permission     OrgMemberRole `json:"permission" binding:"required"`
 }
 
 // UpdateSharePermissionRequest represents a request to update share permission
 type UpdateSharePermissionRequest struct {
-	Permission OrgMemberRole `json:"permission" binding:"required"`
+	AllowDownload *bool         `json:"allow_download"`
+	Permission    OrgMemberRole `json:"permission" binding:"required"`
 }
 
 // OrganizationResponse represents an organization in API responses
@@ -465,6 +469,7 @@ type TenantInviteCandidate struct {
 
 // KnowledgeBaseShareResponse represents a share record in API responses
 type KnowledgeBaseShareResponse struct {
+	AllowDownload     bool      `json:"allow_download"`
 	ID                string    `json:"id"`
 	KnowledgeBaseID   string    `json:"knowledge_base_id"`
 	KnowledgeBaseName string    `json:"knowledge_base_name"`

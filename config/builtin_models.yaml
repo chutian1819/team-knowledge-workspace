@@ -1,5 +1,5 @@
 # Shared research deployment models. Credentials come from the ignored .env.
-# Existing knowledge bases retain their model IDs and original vector indexes.
+# Existing knowledge bases require a separate staged vector migration.
 builtin_models:
   - id: builtin-bailian-embedding-v4
     tenant_id: 10002
@@ -7,8 +7,8 @@ builtin_models:
     type: Embedding
     source: remote
     status: active
-    is_default: true
-    description: 阿里云百炼中文及多语言语义检索，1024 维；用于新知识库。
+    is_default: false
+    description: 百炼上一版 1024 维向量配置，保留用于兼容和对照。
     parameters:
       provider: aliyun
       base_url: ${BAILIAN_BASE_URL}/compatible-mode/v1
@@ -25,8 +25,39 @@ builtin_models:
     type: Rerank
     source: remote
     status: active
+    is_default: false
+    description: 百炼上一版重排序配置，保留用于兼容和对照。
+    parameters:
+      provider: aliyun
+      base_url: ${BAILIAN_BASE_URL}/api/v1/services/rerank/text-rerank/text-rerank
+      api_key: ${BAILIAN_API_KEY}
+
+  - id: builtin-bailian-qwen37-embedding
+    tenant_id: 10002
+    name: qwen3.7-text-embedding
+    type: Embedding
+    source: remote
+    status: active
     is_default: true
-    description: 阿里云百炼中文及多语言检索重排序；内置助手默认使用。
+    description: 效果优先的中文及多语言文本检索，使用完整 2560 维向量。
+    parameters:
+      provider: aliyun
+      base_url: ${BAILIAN_BASE_URL}/compatible-mode/v1
+      api_key: ${BAILIAN_API_KEY}
+      max_concurrency: 4
+      embedding_parameters:
+        dimension: 2560
+        truncate_prompt_tokens: 0
+        supports_dimension_override: true
+
+  - id: builtin-bailian-qwen37-rerank
+    tenant_id: 10002
+    name: qwen3.7-text-rerank
+    type: Rerank
+    source: remote
+    status: active
+    is_default: true
+    description: 效果优先的通用文本重排序，适用于研究资料与长文本候选。
     parameters:
       provider: aliyun
       base_url: ${BAILIAN_BASE_URL}/api/v1/services/rerank/text-rerank/text-rerank

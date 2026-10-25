@@ -27,7 +27,7 @@ func (*sharePathKBShares) GetShare(_ context.Context, shareID string) (*types.Kn
 	return &types.KnowledgeBaseShare{ID: "share-1", KnowledgeBaseID: "kb-owned-elsewhere"}, nil
 }
 
-func (s *sharePathKBShares) UpdateSharePermission(context.Context, string, types.OrgMemberRole, string, uint64) error {
+func (s *sharePathKBShares) UpdateSharePermission(context.Context, string, types.OrgMemberRole, string, uint64, ...*bool) error {
 	s.mutated = true
 	return nil
 }

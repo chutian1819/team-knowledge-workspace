@@ -2,7 +2,6 @@
   <div class="browser-settings">
     <div class="section-header">
       <h2>{{ t('localBrowser.settingsTitle') }}</h2>
-      <p class="section-description">{{ t('localBrowser.settingsDescription') }}</p>
     </div>
 
     <div v-if="error || refreshError" class="error" role="alert">
@@ -165,6 +164,8 @@
         </ol>
       </section>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('localBrowser.settingsDescription') }}</p></footer>
   </div>
 </template>
 <script setup lang="ts">

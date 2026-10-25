@@ -29,6 +29,7 @@ type queryUnderstandOutput struct {
 	RewriteQuery     string            `json:"rewrite_query"`
 	Intent           types.QueryIntent `json:"intent"`
 	ImageDescription string            `json:"image_description"`
+	SearchQueries    []string          `json:"search_queries"`
 }
 
 // NewPluginQueryUnderstand creates a new query-understanding plugin instance
@@ -62,6 +63,7 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
 	chatManage.RewriteQuery = chatManage.Query
+	chatManage.ExclusiveDocumentScope = requestsExclusiveDocuments(chatManage.Query, chatManage.KnowledgeIDs)
 
 	hasImages := len(chatManage.Images) > 0
 	needRewrite := chatManage.EnableRewrite
@@ -111,6 +113,9 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	}
 
 	maxTokens := 150
+	if len(chatManage.SearchTargets) > 0 {
+		maxTokens = 1536
+	}
 	if useImages {
 		// The image prompt asks for the full OCR text in image_description.
 		// At 500 tokens a text-heavy screenshot cut the JSON off, the parse
@@ -139,6 +144,11 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 
 	// --- Parse structured output ---
 	p.parseOutput(chatManage, response.Content)
+	// A sourced follow-up still needs current, authorized source bodies. Merely
+	// passing the old answer to a no-search prompt strips its citation handles.
+	if shouldRetrieveFollowUpEvidence(chatManage) {
+		chatManage.Intent = types.IntentKBSearch
+	}
 
 	// Persist image description asynchronously — this DB write does not affect
 	// the current pipeline result, so it can run in the background.
@@ -299,6 +309,9 @@ func (p *PluginQueryUnderstand) buildPrompts(
 	if chatManage.RewritePromptSystem != "" {
 		systemPrompt = chatManage.RewritePromptSystem
 	}
+	if len(chatManage.SearchTargets) > 0 {
+		systemPrompt += "\n\n" + evidenceQueryPlanningPrompt
+	}
 
 	conversationText := formatConversationHistory(historyList)
 
@@ -399,6 +412,7 @@ func (p *PluginQueryUnderstand) parseOutput(chatManage *types.ChatManage, raw st
 		}
 		chatManage.Intent = output.Intent
 		chatManage.ImageDescription = strings.TrimSpace(output.ImageDescription)
+		chatManage.SearchQueries = normalizeEvidenceQueries(output.SearchQueries, chatManage.RewriteQuery)
 		return
 	}
 
@@ -479,6 +493,7 @@ func parseStructuredQueryOutputJSON(content string) (queryUnderstandOutput, bool
 	}
 
 	out.Intent = types.NormalizeQueryIntent(firstStringField(obj, "intent"))
+	_ = json.Unmarshal(obj["search_queries"], &out.SearchQueries)
 
 	desc := strings.TrimSpace(firstStringField(obj,
 		"image_description", "image_desc", "image_text", "image_ocr_text", "description"))

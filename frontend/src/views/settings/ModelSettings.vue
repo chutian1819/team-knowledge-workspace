@@ -57,7 +57,6 @@
           </t-button>
         </div>
       </div>
-      <p class="section-description">{{ $t('modelSettings.description') }}</p>
     </div>
 
     <div class="model-tabbar" data-guide="settings-models">
@@ -314,6 +313,8 @@
       :save-model="handleModelSave" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
 
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('modelSettings.description') }}</p></footer>
   </div>
 </template>
 

@@ -18,7 +18,6 @@
           {{ t('platformApiKeys.create') }}
         </t-button>
       </div>
-      <p class="section-description">{{ t('platformApiKeys.description') }}</p>
     </header>
 
     <section class="keys-section">
@@ -209,6 +208,8 @@
       <p>{{ t('platformApiKeys.createdDescription') }}</p>
       <t-textarea :value="createdToken" readonly autosize />
     </t-dialog>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('platformApiKeys.description') }}</p></footer>
   </div>
 </template>
 

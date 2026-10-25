@@ -838,30 +838,40 @@ func applyAgentEnvOverrides(cfg *Config) {
 //     authenticated users' ability to create workspaces).
 //
 // Env overrides (when set and non-empty):
+//
 //   - WEKNORA_AUTH_DEFAULT_TENANT_MODE ("create_personal"/"tenantless")
+//
 //   - WEKNORA_AUTH_COMPLEX_PASSWORD_ENABLED (boolean)
+//
 //   - WEKNORA_TENANT_SELF_SERVICE_CREATION_ENABLED (boolean)
+//
 //   - WEKNORA_TENANT_ENABLE_RBAC      ("true"/"false", case-insensitive)
+//
 //   - WEKNORA_TENANT_ENABLE_CROSS_TENANT_ACCESS ("true"/"false", case-insensitive).
 //     Read explicitly because viper.AutomaticEnv has no SetEnvPrefix, so the
 //     WEKNORA_-prefixed var is not bound to the nested struct automatically.
+//
 //   - WEKNORA_TENANT_MAX_OWNED_PER_USER (integer; <0 disables the cap,
 //     0 falls back to the handler default, >0 enforces that exact cap).
 //     Unparseable / empty values are ignored so a stale shell variable
 //     can't silently disable the quota for a future deployment.
 //
-// Note: auth.registration_mode has no dedicated env override. The
-// long-standing DISABLE_REGISTRATION=true env var is the single env-layer
-// knob and, when set, coerces registration_mode to invite_only here. That
-// way both the API gate (handler) and the /auth/config-driven UI gate
-// (frontend hides the register entry) stay consistent — without needing
-// two parallel env vars.
+//   - WEKNORA_AUTH_REGISTRATION_MODE ("self_serve"/"invite_register"/"invite_only")
+//     Selects the startup registration policy. Runtime database settings still
+//     take precedence; DISABLE_REGISTRATION=true remains the strongest env guard.
+//
+// Both the API gate (handler) and the /auth/config-driven UI gate read the same
+// resolved value, so they stay consistent when either env control is used.
 func applyAuthAndTenantDefaults(cfg *Config) {
 	if cfg.Auth == nil {
 		cfg.Auth = &AuthConfig{}
 	}
 	if cfg.Tenant == nil {
 		cfg.Tenant = &TenantConfig{}
+	}
+
+	if mode := strings.TrimSpace(os.Getenv("WEKNORA_AUTH_REGISTRATION_MODE")); mode != "" {
+		cfg.Auth.RegistrationMode = mode
 	}
 
 	if legacy := strings.TrimSpace(os.Getenv("DISABLE_REGISTRATION")); strings.EqualFold(legacy, "true") {

@@ -2,7 +2,6 @@
   <div class="kb-vector-store-settings">
     <div class="section-header">
       <h2>{{ $t('kbSettings.vectorStore.title') }}</h2>
-      <p class="section-description">{{ $t('kbSettings.vectorStore.description') }}</p>
     </div>
 
     <div v-if="props.mode === 'create' && loading" class="loading-inline">
@@ -89,6 +88,8 @@
         </div>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('kbSettings.vectorStore.description') }}</p></footer>
   </div>
 </template>
 

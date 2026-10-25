@@ -17,7 +17,6 @@
           />
         </button>
       </div>
-      <p class="section-desc">{{ t('knowledgeEditor.activity.description') }}</p>
       <p v-if="hasActiveFilters" class="kb-activity-filter-bar">
         <span>{{ filterSummaryText }}</span>
         <button type="button" class="kb-activity-clear-filters" @click="clearFilters">

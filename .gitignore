@@ -61,12 +61,8 @@ miniprogram/project.private.config.json
 # Staging dir for the Docker sandbox self-check probe (removed after each run)
 .weknora-sandbox-check-*
 
-# Locally built BrowserSkill runtime and extension bundles
-/artifacts/browserskill/
-
-# Local acceptance reports, source fixtures and export previews
-/artifacts/research/
-/artifacts/ui-review/
+# Local runtime bundles, acceptance reports, fixtures and export previews
+/artifacts/
 
 # Runtime databases and database exports must never enter the public source repo.
 /data/

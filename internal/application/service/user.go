@@ -652,12 +652,32 @@ func (s *userService) UpdateUserPreferences(
 	userID string,
 	patch types.UserPreferences,
 ) (types.UserPreferences, error) {
+	if repo, ok := s.userRepo.(interface {
+		UpdatePreferences(context.Context, string, func(types.UserPreferences) (types.UserPreferences, error)) (types.UserPreferences, error)
+	}); ok {
+		return repo.UpdatePreferences(ctx, userID, func(current types.UserPreferences) (types.UserPreferences, error) {
+			return mergeUserPreferences(current, patch)
+		})
+	}
+	// Compatibility for alternate repositories that do not support transactions.
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return types.UserPreferences{}, err
 	}
+	merged, err := mergeUserPreferences(user.Preferences, patch)
+	if err != nil {
+		return types.UserPreferences{}, err
+	}
+	user.Preferences = merged
+	user.UpdatedAt = time.Now()
+	if err := s.userRepo.UpdateUser(ctx, user); err != nil {
+		return types.UserPreferences{}, err
+	}
+	return merged, nil
+}
 
-	merged := user.Preferences
+func mergeUserPreferences(current, patch types.UserPreferences) (types.UserPreferences, error) {
+	merged := current
 	if patch.ReadShareIDs != nil {
 		ids := make([]string, 0)
 		seen := make(map[string]bool)
@@ -729,11 +749,6 @@ func (s *userService) UpdateUserPreferences(
 		merged.Gallery = g
 	}
 
-	user.Preferences = merged
-	user.UpdatedAt = time.Now()
-	if err := s.userRepo.UpdateUser(ctx, user); err != nil {
-		return types.UserPreferences{}, err
-	}
 	return merged, nil
 }
 

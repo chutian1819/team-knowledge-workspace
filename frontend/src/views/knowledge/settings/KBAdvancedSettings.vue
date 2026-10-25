@@ -2,7 +2,6 @@
   <div class="kb-advanced-settings" :class="{ 'kb-advanced-settings--embedded': embedded }">
     <div v-if="!embedded" class="section-header">
       <h2>{{ $t('knowledgeEditor.advanced.title') }}</h2>
-      <p class="section-description">{{ $t('knowledgeEditor.advanced.description') }}</p>
     </div>
 
     <div class="settings-group">
@@ -175,6 +174,8 @@
       </div>
 
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('knowledgeEditor.advanced.description') }}</p></footer>
   </div>
 </template>
 

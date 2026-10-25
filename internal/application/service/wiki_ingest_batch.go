@@ -234,10 +234,12 @@ func (s *wikiIngestService) newWikiBatchContext(
 	}
 
 	granularity := types.WikiExtractionStandard
+	maxPages := 0
 	contentInstructions := ""
 	extractionInstructions := ""
 	if wikiConfig != nil {
 		granularity = wikiConfig.ExtractionGranularity.Normalize()
+		maxPages = wikiConfig.MaxPagesPerIngest
 		contentInstructions = wikiConfig.ContentInstructions
 		extractionInstructions = wikiConfig.ExtractionInstructions
 	}
@@ -252,6 +254,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 			return m[kid]
 		},
 		ExtractionGranularity:  granularity,
+		MaxPagesPerIngest:      maxPages,
 		ContentInstructions:    contentInstructions,
 		ExtractionInstructions: extractionInstructions,
 	}
@@ -481,12 +484,12 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	}
 
 	logger.Infof(ctx, "wiki ingest: batch processing %d ops for KB %s", len(pendingOps), payload.KnowledgeBaseID)
-	// The parse attempt each document's op was queued under, for the slot
-	// release after reduce (see finalizeWikiSubtask).
-	opAttempts := make(map[string]int, len(pendingOps))
+	// Retain each operation's slot ownership as well as its parse attempt.
+	// Standalone backfills must not drain a later reparse's finalizing counter.
+	ingestOpsByKnowledge := make(map[string]WikiPendingOp, len(pendingOps))
 	for _, op := range pendingOps {
 		if op.Op == WikiOpIngest {
-			opAttempts[op.KnowledgeID] = op.Attempt
+			ingestOpsByKnowledge[op.KnowledgeID] = op
 		}
 	}
 
@@ -519,7 +522,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	// empty/unknown values fall back to Standard via Normalize(). Failures
 	// to load the KB (unlikely since we're already acting on it) also
 	// degrade gracefully to Standard.
-	var wikiConfig *types.WikiConfig
+	wikiConfig := kb.WikiConfig
 	if kb, kbErr := s.kbService.GetKnowledgeBaseByID(ctx, payload.KnowledgeBaseID); kbErr == nil && kb != nil && kb.WikiConfig != nil {
 		wikiConfig = kb.WikiConfig
 	}
@@ -667,7 +670,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 				// "finalizing" until the housekeeping sweep marks it
 				// failed. The matching +1 was seeded by
 				// KnowledgePostProcess.SetFinalizing.
-				s.finalizeWikiSubtask(mapCtx, op.KnowledgeID, op.Attempt)
+				s.finalizeWikiPendingOp(mapCtx, op)
 			}
 			return nil
 		})
@@ -678,6 +681,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	// concurrent romanizations of the same title collapse before taxonomy
 	// planning and Reduce lock by slug.
 	slugUpdates = s.remapSlugUpdatesByIdentity(ctx, payload.KnowledgeBaseID, slugUpdates, batchCtx)
+	slugUpdates = limitWikiReduceUpdates(slugUpdates, batchCtx.MaxPagesPerIngest)
 
 	// Plan the directory once for the whole batch BEFORE reduce. Reduce writes
 	// pages in parallel, so it can't converge on shared folders on its own; this
@@ -926,7 +930,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		// held — the retry (or the dead-letter drain in requeueFailedOps)
 		// releases it once the op reaches a real terminal state.
 		if _, unapplied := unappliedSlugKIDs[r.KnowledgeID]; !unapplied {
-			s.finalizeWikiSubtask(ctx, r.KnowledgeID, opAttempts[r.KnowledgeID])
+			s.finalizeWikiPendingOp(ctx, ingestOpsByKnowledge[r.KnowledgeID])
 		}
 		if r.WikiSpan == nil {
 			continue
@@ -1358,7 +1362,15 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, nil
 	}
 
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, payload.TenantID, knowledgeID)
+	sourceKnowledge, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if sourceKnowledge == nil {
+		return nil, nil, nil
+	}
+	chunks, content, sourceFingerprint, err := wikiSourceMaterial(ctx, s.chunkRepo, payload.TenantID, payload.KnowledgeBaseID, knowledgeID)
+	sourceFingerprint = sourceKnowledge.FileHash + "@" + sourceFingerprint
 	if err != nil {
 		s.tracker().FailSpan(ctx, wikiSpan, "LIST_CHUNKS_FAILED", err.Error(), err)
 		return nil, nil, fmt.Errorf("get chunks: %w", err)
@@ -1369,7 +1381,6 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, nil
 	}
 
-	content := reconstructEnrichedContent(ctx, s.chunkRepo, payload.TenantID, chunks)
 	rawRuneCount := len([]rune(content))
 	if len([]rune(content)) > maxContentForWiki {
 		content = string([]rune(content)[:maxContentForWiki])
@@ -1390,8 +1401,8 @@ func (s *wikiIngestService) mapOneDocument(
 	}
 
 	docTitle := knowledgeID
-	if kn, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID); err == nil && kn != nil && kn.Title != "" {
-		docTitle = kn.Title
+	if sourceKnowledge.Title != "" {
+		docTitle = sourceKnowledge.Title
 	} else {
 		for _, ch := range chunks {
 			if ch.Content != "" {
@@ -1437,12 +1448,24 @@ func (s *wikiIngestService) mapOneDocument(
 			return nil, nil, err
 		}
 	}
+	maxPages := 0
+	if batchCtx != nil {
+		maxPages = batchCtx.MaxPagesPerIngest
+	}
+	var pageBudgetLimited bool
+	extractedEntities, extractedConcepts, pageBudgetLimited = limitWikiCandidates(extractedEntities, extractedConcepts, maxPages, oldPageSlugs)
+	slugItems = make(map[string]extractedItem)
+	for _, item := range append(append([]extractedItem(nil), extractedEntities...), extractedConcepts...) {
+		slugItems[item.Slug] = item
+	}
 	s.tracker().EndSpan(ctx, extractSpan, types.JSONMap{
-		"entities":         len(extractedEntities),
-		"concepts":         len(extractedConcepts),
-		"pass0_fallback":   pass0Failed,
-		"entities_preview": previewExtractedItems(extractedEntities, 8),
-		"concepts_preview": previewExtractedItems(extractedConcepts, 8),
+		"entities":                     len(extractedEntities),
+		"concepts":                     len(extractedConcepts),
+		"pass0_fallback":               pass0Failed,
+		"page_budget_limited":          pageBudgetLimited,
+		"max_content_pages_per_source": maxPages,
+		"entities_preview":             previewExtractedItems(extractedEntities, 8),
+		"concepts_preview":             previewExtractedItems(extractedConcepts, 8),
 	})
 
 	// Build slug listing for Summary's wiki-link input.
@@ -1522,7 +1545,7 @@ func (s *wikiIngestService) mapOneDocument(
 		// Skip citation pass when Pass 0 has fallen back to the legacy path —
 		// the legacy output already contains paraphrased Details, so chunk
 		// citations would be redundant and we'd spend LLM calls for nothing.
-		if pass0Failed {
+		if pass0Failed || (maxPages > 0 && len(extractedEntities)+len(extractedConcepts) == 0) {
 			citations = map[string][]string{}
 			return
 		}
@@ -1545,6 +1568,12 @@ func (s *wikiIngestService) mapOneDocument(
 	extractedEntities, extractedConcepts = s.reclaimExtractedIdentities(
 		ctx, payload.KnowledgeBaseID, extractedEntities, extractedConcepts, batchCtx,
 	)
+	var citationBudgetLimited bool
+	extractedEntities, extractedConcepts, citationBudgetLimited = limitWikiCandidates(extractedEntities, extractedConcepts, maxPages, oldPageSlugs)
+	pageBudgetLimited = pageBudgetLimited || citationBudgetLimited
+	if pageBudgetLimited {
+		logger.Infof(ctx, "wiki ingest: source %s content pages limited to %d including summary; omitted material remains available through original document retrieval", knowledgeID, maxPages)
+	}
 
 	// Rebuild slugItems so stale entries (for slugs that did not survive the
 	// merge) and brand-new slugs discovered by the citation pass are both
@@ -1620,14 +1649,15 @@ func (s *wikiIngestService) mapOneDocument(
 		docSummary = sumLine
 	}
 	updates = append(updates, SlugUpdate{
-		Slug:        summarySlug,
-		Type:        types.WikiPageTypeSummary,
-		DocTitle:    docTitle,
-		KnowledgeID: knowledgeID,
-		SourceRef:   sourceRef,
-		Language:    lang,
-		SummaryLine: sumLine,
-		SummaryBody: sumBody,
+		Slug:              summarySlug,
+		Type:              types.WikiPageTypeSummary,
+		DocTitle:          docTitle,
+		KnowledgeID:       knowledgeID,
+		SourceRef:         sourceRef,
+		SourceFingerprint: sourceFingerprint,
+		Language:          lang,
+		SummaryLine:       sumLine,
+		SummaryBody:       sumBody,
 	})
 	extractedPages = append(extractedPages, wikiIngestPageRef{Slug: summarySlug, Title: docTitle})
 
@@ -1635,15 +1665,16 @@ func (s *wikiIngestService) mapOneDocument(
 	for _, item := range extractedEntities {
 		if item.Slug != "" {
 			updates = append(updates, SlugUpdate{
-				Slug:         item.Slug,
-				Type:         types.WikiPageTypeEntity,
-				Item:         item,
-				DocTitle:     docTitle,
-				KnowledgeID:  knowledgeID,
-				SourceRef:    sourceRef,
-				Language:     lang,
-				SourceChunks: item.SourceChunks,
-				DocSummary:   docSummary,
+				Slug:              item.Slug,
+				Type:              types.WikiPageTypeEntity,
+				Item:              item,
+				DocTitle:          docTitle,
+				KnowledgeID:       knowledgeID,
+				SourceRef:         sourceRef,
+				SourceFingerprint: sourceFingerprint,
+				Language:          lang,
+				SourceChunks:      item.SourceChunks,
+				DocSummary:        docSummary,
 			})
 		}
 	}
@@ -1652,15 +1683,16 @@ func (s *wikiIngestService) mapOneDocument(
 	for _, item := range extractedConcepts {
 		if item.Slug != "" {
 			updates = append(updates, SlugUpdate{
-				Slug:         item.Slug,
-				Type:         types.WikiPageTypeConcept,
-				Item:         item,
-				DocTitle:     docTitle,
-				KnowledgeID:  knowledgeID,
-				SourceRef:    sourceRef,
-				Language:     lang,
-				SourceChunks: item.SourceChunks,
-				DocSummary:   docSummary,
+				Slug:              item.Slug,
+				Type:              types.WikiPageTypeConcept,
+				Item:              item,
+				DocTitle:          docTitle,
+				KnowledgeID:       knowledgeID,
+				SourceRef:         sourceRef,
+				SourceFingerprint: sourceFingerprint,
+				Language:          lang,
+				SourceChunks:      item.SourceChunks,
+				DocSummary:        docSummary,
 			})
 		}
 	}
@@ -1718,6 +1750,10 @@ func (s *wikiIngestService) mapOneDocument(
 				KnowledgeID:       knowledgeID,
 				Language:          lang,
 			})
+			continue
+		}
+		if pageBudgetLimited {
+			// Quota omission is not evidence that an old contribution disappeared.
 			continue
 		}
 		staleCount++
@@ -2030,6 +2066,8 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		// chunk refs that may remain if this slug was once an entity page
 		// and got converted to a summary page.
 		page.ChunkRefs = types.StringArray{}
+		mergeWikiEvidence(page, []SlugUpdate{*summaryUpdate}, nil)
+		ctx = withWikiEvidenceWrite(ctx)
 		changed = true
 
 		if exists {
@@ -2293,6 +2331,8 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		// the existing refs; addition rounds append the newly-cited chunks
 		// on top of what was already there, deduplicated.
 		page.ChunkRefs = mergeChunkRefs(page.ChunkRefs, additions)
+		mergeWikiEvidence(page, additions, retracts)
+		ctx = withWikiEvidenceWrite(ctx)
 		if exists {
 			// A retraction removes a deleted document's contribution on
 			// purpose, so this write is allowed to drop the table rows that

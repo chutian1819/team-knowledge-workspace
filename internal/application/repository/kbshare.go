@@ -75,7 +75,7 @@ func (r *kbShareRepository) GetByKBAndOrg(ctx context.Context, kbID string, orgI
 func (r *kbShareRepository) Update(ctx context.Context, share *types.KnowledgeBaseShare) error {
 	return r.db.WithContext(ctx).Model(&types.KnowledgeBaseShare{}).
 		Where("id = ?", share.ID).
-		Updates(share).Error
+		Select("permission", "allow_download", "updated_at").Updates(share).Error
 }
 
 // Delete soft deletes a share record

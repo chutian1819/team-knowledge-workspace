@@ -29,7 +29,6 @@ import {
   reparseKnowledge,
   cancelKnowledgeParse,
   batchDeleteKnowledge,
-  batchDownloadKnowledge,
   delKnowledgeDetails,
   batchReparseKnowledge,
   getKnowledgeSpans,
@@ -40,12 +39,12 @@ import {
   downKnowledgeDetails,
   type KnowledgeFolderTree,
 } from "@/api/knowledge-base/index";
-import { isBatchDownloadableKnowledge } from './knowledgeDownloadFileName';
 import { waitForKnowledgeDeletion } from '@/utils/knowledgeDeletion';
 import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
 import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
+import KnowledgeDownloadDialog from './components/KnowledgeDownloadDialog.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
@@ -375,11 +374,9 @@ const canMutateKnowledge = computed(() => {
 // restrictive than viewing parsed content or using the preview tab. A tenant
 // Viewer can never download; for cross-tenant KBs the effective share
 // permission must additionally be Editor or Admin.
-const canDownloadKnowledge = computed(() => {
-  if (!authStore.hasRole('contributor')) return false;
-  const permission = effectiveKBPermission.value;
-  return !permission || permission === 'owner' || permission === 'admin' || permission === 'editor';
-});
+const canDownloadKnowledge = computed(() => Boolean((kbInfo.value as any)?.can_download));
+const downloadDialogVisible = ref(false);
+
 
 const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([]);
 let { cardList, total, moreIndex, details, getKnowled, onVisibleChange: _onVisibleChange, getCardDetails, getfDetails } = useKnowledgeBase(kbId.value)
@@ -487,66 +484,8 @@ const batchDeleting = ref(false);
 const batchReparsing = ref(false);
 const batchTagging = ref(false);
 const batchDownloading = ref(false);
-let batchDownloadController: AbortController | undefined;
-
-const MAX_BATCH_DOWNLOAD_FILES = 200;
-const MAX_BATCH_DOWNLOAD_BYTES = 512 * 1024 * 1024;
-
-const handleBatchDownload = async () => {
-  if (batchDownloading.value || batchDeleting.value || batchReparsing.value || batchTagging.value || selectedIds.value.size === 0) return;
-  const selected = Array.from(selectedIds.value);
-  const itemsById = new Map((cardList.value || []).map((item) => [item.id, item]));
-  const ids = selected.filter((id) => isBatchDownloadableKnowledge(itemsById.get(id)));
-  const skipped = selected.length - ids.length;
-  if (ids.length === 0) {
-    MessagePlugin.warning(t('knowledgeBase.batchDownloadNoFiles'));
-    return;
-  }
-  if (ids.length > MAX_BATCH_DOWNLOAD_FILES) {
-    MessagePlugin.warning(t('knowledgeBase.batchDownloadHint'));
-    return;
-  }
-  let knownBytes = 0;
-  for (const id of ids) {
-    const size = Number(itemsById.get(id)?.file_size);
-    if (Number.isFinite(size) && size > 0) knownBytes += size;
-  }
-  if (knownBytes > MAX_BATCH_DOWNLOAD_BYTES) {
-    MessagePlugin.warning(t('knowledgeBase.batchDownloadTooLarge'));
-    return;
-  }
-  if (skipped > 0) {
-    MessagePlugin.warning(t('knowledgeBase.batchDownloadSkipped', { count: skipped }));
-  }
-  const controller = new AbortController();
-  batchDownloadController = controller;
-  batchDownloading.value = true;
-  try {
-    const blob = await batchDownloadKnowledge(kbId.value, ids, controller.signal);
-    if (controller.signal.aborted) return;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `knowledge-files-${Date.now()}.zip`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    // 延迟释放，给浏览器留出开始保存文件的时间。
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    MessagePlugin.success(t('knowledgeBase.batchDownloadStarted'));
-  } catch (error: any) {
-    if (!controller.signal.aborted) {
-      MessagePlugin.error(error?.message || t('knowledgeBase.batchDownloadFailed'));
-    }
-  } finally {
-    if (batchDownloadController === controller) {
-      batchDownloading.value = false;
-      batchDownloadController = undefined;
-    }
-  }
-};
-watch(kbId, () => batchDownloadController?.abort());
-onUnmounted(() => batchDownloadController?.abort());
+watch(kbId, () => { downloadDialogVisible.value = false; });
+const handleBatchDownload = () => { if (canDownloadKnowledge.value && selectedIds.value.size) downloadDialogVisible.value = true; };
 const batchTagDialogVisible = ref(false);
 const batchTagPreSelectedIds = computed(() => {
   const ids = Array.from(selectedIds.value);
@@ -2398,6 +2337,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </t-tooltip>
                 </nav>
                 <div class="doc-filter-bar__trailing">
+                  <t-button v-if="canDownloadKnowledge" variant="outline" @click="downloadDialogVisible = true"><template #icon><t-icon name="download" /></template>下载资料</t-button>
                   <t-input v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
                     :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input" @clear="loadKnowledgeFiles(kbId)"
                     @enter="loadKnowledgeFiles(kbId)">
@@ -2648,6 +2588,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     </div>
   </template>
 
+  <KnowledgeDownloadDialog v-if="canDownloadKnowledge" v-model:visible="downloadDialogVisible" :kb-id="kbId" :ids="Array.from(selectedIds)" :folder-path="selectedFolderPath" />
   <!-- 知识库编辑器（创建/编辑统一组件） -->
   <KnowledgeBaseEditorModal :visible="uiStore.showKBEditorModal" :mode="uiStore.kbEditorMode"
     :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"

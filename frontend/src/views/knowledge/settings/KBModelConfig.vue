@@ -2,7 +2,6 @@
   <div class="kb-model-config">
     <div class="section-header">
       <h2>{{ $t('knowledgeEditor.models.title') }}</h2>
-      <p class="section-description">{{ $t('knowledgeEditor.models.description') }}</p>
     </div>
 
     <div class="settings-group">
@@ -78,6 +77,8 @@
       </div>
 
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('knowledgeEditor.models.description') }}</p></footer>
   </div>
 </template>
 

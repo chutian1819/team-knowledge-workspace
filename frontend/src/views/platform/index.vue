@@ -13,7 +13,7 @@
             <UploadMask></UploadMask>
         </div>
         <!-- 全局设置模态框，供所有 platform 子路由使用 -->
-        <Settings />
+        <Settings v-if="settingsRequested" />
         <!-- 全局命令面板 (⌘K)，随 platform 路由存活 -->
         <GlobalCommandPalette />
         <!-- 共享通知与邀请使用同一个入口。 -->
@@ -26,16 +26,15 @@
 </template>
 <script setup lang="ts">
 import Menu from '@/components/menu.vue'
-import { ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
+import { defineAsyncComponent, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
 import UploadMask from '@/components/upload-mask.vue'
-import Settings from '@/views/settings/Settings.vue'
+const Settings = defineAsyncComponent(() => import('@/views/settings/Settings.vue'))
 import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
 import GlobalInvitationBell from '@/components/GlobalInvitationBell.vue'
 import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
 import NewUserGuide from '@/components/NewUserGuide.vue'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
-import { useChatResourcesStore } from '@/stores/chatResources'
 import { useUIStore } from '@/stores/ui'
 import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -46,6 +45,15 @@ const route = useRoute();
 const router = useRouter();
 const commandPaletteStore = useCommandPaletteStore();
 const uiStore = useUIStore();
+const settingsRequested = ref(false);
+watch(() => route.path === '/platform/settings' || uiStore.showSettingsModal, visible => {
+    if (visible) settingsRequested.value = true;
+}, { immediate: true });
+// Keep shortcut events working while the settings chunk is still downloading.
+const handleSettingsNavigation = (event: Event) => {
+    const { section, subsection } = (event as CustomEvent).detail || {};
+    if (typeof section === 'string') uiStore.openSettings(section, subsection);
+};
 const compactViewportQuery = window.matchMedia('(max-width: 720px)');
 const syncCompactViewport = () => uiStore.setCompactViewport(compactViewportQuery.matches);
 watch(() => route.path, () => { uiStore.mobileSidebarExpanded = false });
@@ -203,6 +211,7 @@ const handleGlobalDrop = async (event: DragEvent) => {
 
 // 组件挂载时添加全局事件监听器
 onMounted(() => {
+    window.addEventListener('settings-nav', handleSettingsNavigation);
     syncCompactViewport();
     compactViewportQuery.addEventListener('change', syncCompactViewport);
     document.addEventListener('dragenter', handleGlobalDragEnter, true);
@@ -219,8 +228,8 @@ onMounted(() => {
     // 支持通过 URL 查询参数打开全局命令面板，例如旧路径
     // /platform/knowledge-search?q=foo 重定向后携带 ?cmdk=foo
     maybeOpenCmdkFromRoute()
-    // 后台预取对话输入栏资源，进入 creatChat / chat 时复用缓存
-    void useChatResourcesStore().prefetchChatInput()
+    // Conversation pages request these resources when needed. Avoid competing
+    // with the workspace's first load over a slow public connection.
 });
 
 // 监听路由变化，兼容 SPA 内部跳转时的 ?cmdk= 参数
@@ -240,6 +249,7 @@ function maybeOpenCmdkFromRoute() {
 
 // 组件卸载时移除全局事件监听器
 onUnmounted(() => {
+    window.removeEventListener('settings-nav', handleSettingsNavigation);
     compactViewportQuery.removeEventListener('change', syncCompactViewport);
     document.removeEventListener('dragenter', handleGlobalDragEnter, true);
     document.removeEventListener('dragover', handleGlobalDragOver, true);

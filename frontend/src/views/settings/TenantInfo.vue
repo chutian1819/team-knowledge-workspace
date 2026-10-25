@@ -2,7 +2,6 @@
   <div class="tenant-info">
     <div class="section-header">
       <h2>{{ $t('tenant.title') }}</h2>
-      <p class="section-description">{{ $t('tenant.sectionDescription') }}</p>
     </div>
 
     <!-- Loading state -->
@@ -235,6 +234,8 @@
           clearable />
       </div>
     </t-dialog>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('tenant.sectionDescription') }}</p></footer>
   </div>
 </template>
 

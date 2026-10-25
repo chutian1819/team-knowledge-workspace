@@ -5,6 +5,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func (h *ResearchDraftHandler) WritingLibraries(c *gin.Context) {
+	result, err := h.service.WritingLibraries(c.Request.Context())
+	researchResponse(c, result, err)
+}
+
 func (h *ResearchDraftHandler) WritingRules(c *gin.Context) {
 	result, err := h.service.WritingRules(c.Request.Context(), c.Param("kb_id"))
 	researchResponse(c, result, err)

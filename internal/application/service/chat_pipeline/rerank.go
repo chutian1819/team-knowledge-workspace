@@ -3,7 +3,9 @@ package chatpipeline
 import (
 	"context"
 	"fmt"
+	"sync"
 
+	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/reranking"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -139,6 +141,9 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 	}
 
 	chatManage.RerankResult = res.Results
+	p.preservePlannedEvidence(ctx, rerankModel, chatManage, opts)
+	res.Results = chatManage.RerankResult
+	diag.ResultCount = len(chatManage.RerankResult)
 	for i := 0; i < min(3, len(res.Scored)); i++ {
 		pipelineInfo(ctx, "Rerank", "composite_top", map[string]interface{}{
 			"rank":        i + 1,
@@ -177,6 +182,64 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 		"outcome":      diag.Outcome,
 	})
 	return next()
+}
+
+// Score sub-questions independently: a passage answering just one side of a
+// compound request can score below many duplicates of the other side when the
+// entire question is used as the sole rerank query.
+func (p *PluginRerank) preservePlannedEvidence(ctx context.Context, model rerank.Reranker, cm *types.ChatManage, opts reranking.Options) {
+	if len(cm.PlannedRetrievals) == 0 {
+		return
+	}
+	byQuery := make([][]*types.SearchResult, len(cm.PlannedRetrievals))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 2)
+	for i, plan := range cm.PlannedRetrievals {
+		wg.Add(1)
+		go func(i int, plan types.PlannedRetrieval) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			defer func() { <-sem }()
+			local := opts
+			local.TopK = 2
+			res := reranking.Rerank(ctx, model, plan.Query, plan.Results, local)
+			// A failed scoring call must not pin arbitrary unscored candidates.
+			if res.Diagnostics.Applied {
+				byQuery[i] = res.Results
+			}
+		}(i, plan)
+	}
+	wg.Wait()
+	seen := make(map[string]bool)
+	var balanced []*types.SearchResult
+	for rank := 0; rank < 2; rank++ {
+		for _, results := range byQuery {
+			if rank >= len(results) {
+				continue
+			}
+			r := results[rank]
+			if seen[r.ID] {
+				continue
+			}
+			seen[r.ID] = true
+			balanced = append(balanced, r)
+			cm.EvidenceChunkIDs = append(cm.EvidenceChunkIDs, r.ID)
+		}
+	}
+	for _, r := range cm.RerankResult {
+		if !seen[r.ID] {
+			seen[r.ID] = true
+			balanced = append(balanced, r)
+		}
+	}
+	if k := cm.RerankTopK; k > 0 && len(balanced) > k {
+		balanced = balanced[:k]
+	}
+	cm.RerankResult = balanced
 }
 
 func buildRerankSpanOutput(res *reranking.Result, chatManage *types.ChatManage) map[string]interface{} {

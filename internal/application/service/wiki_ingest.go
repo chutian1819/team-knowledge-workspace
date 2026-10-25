@@ -358,6 +358,9 @@ type WikiPendingOp struct {
 	// slot. An op that outlived a reparse must not release a slot of the
 	// newer attempt. Zero on ops queued before this field existed.
 	Attempt int `json:"attempt,omitempty"`
+	// Standalone work fills Wiki pages for an already-parsed source. It never
+	// owns a finalizing slot, including if the source is reparsed while queued.
+	Standalone bool `json:"standalone,omitempty"`
 	// Retract fields
 	DocTitle   string   `json:"doc_title,omitempty"`
 	DocSummary string   `json:"doc_summary,omitempty"`
@@ -586,12 +589,21 @@ func newWikiIngestPendingOp(
 	tenantID uint64,
 	kbID, knowledgeID string,
 ) (*types.TaskPendingOp, error) {
+	return newWikiPendingOp(ctx, tenantID, kbID, knowledgeID, false)
+}
+
+func newWikiBackfillPendingOp(ctx context.Context, tenantID uint64, kbID, knowledgeID string) (*types.TaskPendingOp, error) {
+	return newWikiPendingOp(ctx, tenantID, kbID, knowledgeID, true)
+}
+
+func newWikiPendingOp(ctx context.Context, tenantID uint64, kbID, knowledgeID string, standalone bool) (*types.TaskPendingOp, error) {
 	lang := types.LanguageFromContextOrDefault(ctx)
 	op := WikiPendingOp{
 		Op:          WikiOpIngest,
 		KnowledgeID: knowledgeID,
 		Language:    lang,
 		Attempt:     attemptFromCtx(ctx),
+		Standalone:  standalone,
 	}
 	payloadBytes, err := json.Marshal(op)
 	if err != nil {
@@ -1308,6 +1320,16 @@ func (s *wikiIngestService) finalizeWikiSubtask(ctx context.Context, knowledgeID
 	finalizeSubtaskDetached(ctx, s.knowledgeRepo, knowledgeID, "wiki", nil, superseded, true)
 }
 
+// Only the parse pipeline's ingest operation owns a finalizing slot. Testing
+// the source's current status is insufficient: a new parse may have started
+// since independent backfill was queued, and its slot belongs to that parse.
+func (s *wikiIngestService) finalizeWikiPendingOp(ctx context.Context, op WikiPendingOp) {
+	if op.Op != WikiOpIngest || op.Standalone {
+		return
+	}
+	s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
+}
+
 // requeueFailedOps records in-batch failures.
 //
 // For each failed op:
@@ -1363,9 +1385,7 @@ func (s *wikiIngestService) requeueFailedOps(ctx context.Context, payload WikiIn
 		// knowledge's finalizing counter (ingest ops only; retracts are
 		// for deleted knowledge that has no counter to drain). The
 		// matching +1 was seeded by KnowledgePostProcess.SetFinalizing.
-		if op.Op == WikiOpIngest {
-			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
-		}
+		s.finalizeWikiPendingOp(ctx, op)
 		logger.Warnf(ctx, "wiki ingest: dropping op %s (%s) after %d failures (limit %d)", op.KnowledgeID, op.DocTitle, count, wikiMaxFailRetries)
 		if s.deadLetterRepo != nil {
 			payloadBytes, _ := json.Marshal(op)
@@ -1457,6 +1477,8 @@ type WikiBatchContext struct {
 	// Already Normalize()'d — consumers can assume it is one of the
 	// three valid values.
 	ExtractionGranularity types.WikiExtractionGranularity
+	// MaxPagesPerIngest is per source document, including its summary.
+	MaxPagesPerIngest int
 
 	// ContentInstructions and ExtractionInstructions are KB-scoped business
 	// guidance. Stable citation, merge, taxonomy and JSON rules remain in the
@@ -1507,6 +1529,8 @@ type SlugUpdate struct {
 	// support this update. Mirrors Item.SourceChunks for convenience — the
 	// Reduce phase reads from here to avoid an extra field hop.
 	SourceChunks []string
+	// SourceFingerprint binds the update to the exact source blocks read by Map.
+	SourceFingerprint string
 	// DocSummary is the document-level summary body produced by
 	// WikiSummaryPrompt (everything after the SUMMARY: ... headline, falling
 	// back to the raw output if no headline could be parsed out). Carried

@@ -76,7 +76,7 @@ func applyTenantRoleCap(p types.OrgMemberRole, callerTenantRole types.TenantRole
 // ShareKnowledgeBase shares a knowledge base to an organization.
 // Caller must be in a tenant that owns the KB *and* be a member of the
 // target org with at least editor role.
-func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, orgID string, userID string, tenantID uint64, permission types.OrgMemberRole) (*types.KnowledgeBaseShare, error) {
+func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, orgID string, userID string, tenantID uint64, permission types.OrgMemberRole, allowDownload ...*bool) (*types.KnowledgeBaseShare, error) {
 	logger.Infof(ctx, "Sharing knowledge base %s to organization %s", kbID, orgID)
 
 	kb, err := s.kbRepo.GetKnowledgeBaseByID(ctx, kbID)
@@ -118,6 +118,7 @@ func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, or
 		SharedByUserID:  userID,
 		SourceTenantID:  tenantID,
 		Permission:      permission,
+		AllowDownload:   shareDownloadDefault(permission, allowDownload),
 		CreatedAt:       time.Now(),
 		UpdatedAt:       time.Now(),
 	}
@@ -128,6 +129,9 @@ func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, or
 			if err != nil {
 				return nil, err
 			}
+			if len(allowDownload) > 0 && allowDownload[0] != nil {
+				existingShare.AllowDownload = *allowDownload[0]
+			}
 			existingShare.Permission = permission
 			existingShare.UpdatedAt = time.Now()
 			if err := s.shareRepo.Update(ctx, existingShare); err != nil {
@@ -135,7 +139,7 @@ func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, or
 			}
 			recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBSharePermissionChanged,
 				"knowledge_base_share", existingShare.ID, types.AuditOutcomeSuccess,
-				map[string]any{"organization_id": orgID, "permission": permission})
+				map[string]any{"organization_id": orgID, "permission": permission, "allow_download": existingShare.AllowDownload})
 			return existingShare, nil
 		}
 		return nil, err
@@ -144,13 +148,13 @@ func (s *kbShareService) ShareKnowledgeBase(ctx context.Context, kbID string, or
 	logger.Infof(ctx, "Knowledge base %s shared successfully to organization %s", kbID, orgID)
 	recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBShareAdded,
 		"knowledge_base_share", share.ID, types.AuditOutcomeSuccess,
-		map[string]any{"organization_id": orgID, "permission": permission})
+		map[string]any{"organization_id": orgID, "permission": permission, "allow_download": share.AllowDownload})
 	return share, nil
 }
 
 // UpdateSharePermission updates a share's permission. See canManageShare for
 // who may do so; an org admin outside the source tenant may only lower it.
-func (s *kbShareService) UpdateSharePermission(ctx context.Context, shareID string, permission types.OrgMemberRole, userID string, tenantID uint64) error {
+func (s *kbShareService) UpdateSharePermission(ctx context.Context, shareID string, permission types.OrgMemberRole, userID string, tenantID uint64, allowDownload ...*bool) error {
 	share, err := s.shareRepo.GetByID(ctx, shareID)
 	if err != nil {
 		if errors.Is(err, repository.ErrKBShareNotFound) {
@@ -171,6 +175,13 @@ func (s *kbShareService) UpdateSharePermission(ctx context.Context, shareID stri
 		return ErrSharePermissionDenied
 	}
 
+	if len(allowDownload) > 0 && allowDownload[0] != nil {
+		// A receiving organization may revoke downloads, but cannot grant them.
+		if *allowDownload[0] && !share.AllowDownload && tenantID != share.SourceTenantID {
+			return ErrSharePermissionDenied
+		}
+		share.AllowDownload = *allowDownload[0]
+	}
 	share.Permission = permission
 	share.UpdatedAt = time.Now()
 
@@ -179,7 +190,7 @@ func (s *kbShareService) UpdateSharePermission(ctx context.Context, shareID stri
 	}
 	recordKBActivity(ctx, s.audit, share.SourceTenantID, share.KnowledgeBaseID, types.AuditActionKBSharePermissionChanged,
 		"knowledge_base_share", share.ID, types.AuditOutcomeSuccess,
-		map[string]any{"organization_id": share.OrganizationID, "permission": permission})
+		map[string]any{"organization_id": share.OrganizationID, "permission": permission, "allow_download": share.AllowDownload})
 	return nil
 }
 
@@ -334,6 +345,7 @@ func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID 
 			OrganizationID: share.OrganizationID,
 			OrgName:        "",
 			Permission:     effective,
+			CanDownload:    share.AllowDownload,
 			SourceTenantID: share.SourceTenantID,
 			SharedAt:       share.CreatedAt,
 		}
@@ -346,6 +358,8 @@ func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID 
 		if !exists {
 			kbInfoMap[kbID] = info
 		} else {
+			info.CanDownload = info.CanDownload || existing.CanDownload
+			existing.CanDownload = info.CanDownload
 			if effective.HasPermission(existing.Permission) && effective != existing.Permission {
 				kbInfoMap[kbID] = info
 			}
@@ -410,6 +424,7 @@ func (s *kbShareService) ListSharedKnowledgeBasesInOrganization(ctx context.Cont
 				OrganizationID: share.OrganizationID,
 				OrgName:        orgName,
 				Permission:     effective,
+				CanDownload:    share.AllowDownload,
 				SourceTenantID: share.SourceTenantID,
 				SharedAt:       share.CreatedAt,
 			},

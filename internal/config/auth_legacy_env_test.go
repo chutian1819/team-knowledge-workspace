@@ -35,6 +35,7 @@ func TestApplyAuthAndTenantDefaults_DisableRegistrationDrivesRegistrationMode(t 
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WEKNORA_AUTH_REGISTRATION_MODE", "")
 			t.Setenv("DISABLE_REGISTRATION", tc.disable)
 			// Other tenant env vars must not leak between cases.
 			t.Setenv("WEKNORA_TENANT_ENABLE_RBAC", "")
@@ -46,6 +47,48 @@ func TestApplyAuthAndTenantDefaults_DisableRegistrationDrivesRegistrationMode(t 
 
 			if cfg.Auth.RegistrationMode != tc.expected {
 				t.Fatalf("registration_mode = %q, want %q", cfg.Auth.RegistrationMode, tc.expected)
+			}
+		})
+	}
+}
+
+func TestApplyAuthAndTenantDefaults_RegistrationModeEnv(t *testing.T) {
+	cases := []struct {
+		name    string
+		envMode string
+		cfgMode string
+		disable string
+		want    string
+	}{
+		{
+			name:    "environment enables invitation registration",
+			envMode: AuthRegistrationModeInviteRegister,
+			cfgMode: AuthRegistrationModeSelfServe,
+			want:    AuthRegistrationModeInviteRegister,
+		},
+		{
+			name:    "empty environment preserves yaml",
+			cfgMode: AuthRegistrationModeInviteOnly,
+			want:    AuthRegistrationModeInviteOnly,
+		},
+		{
+			name:    "legacy disable remains the strongest guard",
+			envMode: AuthRegistrationModeSelfServe,
+			disable: "true",
+			want:    AuthRegistrationModeInviteOnly,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WEKNORA_AUTH_REGISTRATION_MODE", tc.envMode)
+			t.Setenv("DISABLE_REGISTRATION", tc.disable)
+			cfg := &Config{Auth: &AuthConfig{RegistrationMode: tc.cfgMode}}
+
+			applyAuthAndTenantDefaults(cfg)
+
+			if cfg.Auth.RegistrationMode != tc.want {
+				t.Fatalf("registration_mode = %q, want %q", cfg.Auth.RegistrationMode, tc.want)
 			}
 		})
 	}

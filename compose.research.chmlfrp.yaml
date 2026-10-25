@@ -14,6 +14,9 @@ services:
     networks:
       - WeKnora-network
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     mem_limit: 128m
     cpus: 0.5
 

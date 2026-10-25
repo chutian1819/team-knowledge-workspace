@@ -91,6 +91,12 @@ func BeginRetrievalProgress(ctx context.Context, chatManage *types.ChatManage) *
 	} else if chatManage.Query != "" {
 		args["query"] = chatManage.Query
 	}
+	if len(chatManage.SearchQueries) > 0 {
+		args["queries"] = append([]string(nil), chatManage.SearchQueries...)
+	}
+	if chatManage.ExclusiveDocumentScope {
+		args["document_ids"] = append([]string(nil), chatManage.KnowledgeIDs...)
+	}
 
 	_ = chatManage.EventBus.Emit(ctx, types.Event{
 		Type:      types.EventType(event.EventAgentToolCall),

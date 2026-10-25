@@ -159,7 +159,7 @@ func (wikiLookupModelService) GetChatModel(context.Context, string) (chat.Chat, 
 
 type wikiLookupEmptyChunks struct{ interfaces.ChunkRepository }
 
-func (wikiLookupEmptyChunks) ListChunksByKnowledgeID(context.Context, uint64, string) ([]*types.Chunk, error) {
+func (wikiLookupEmptyChunks) ListAllChunksByKnowledgeID(context.Context, uint64, string) ([]*types.Chunk, error) {
 	return nil, nil
 }
 

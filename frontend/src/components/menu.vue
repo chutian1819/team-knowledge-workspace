@@ -80,7 +80,7 @@
                 </t-tooltip>
             </div>
             <div class="menu_box" :class="{ 'menu_box--sticky': item.children && !uiStore.sidebarCompact }"
-                v-for="(item, index) in primaryMenuItems" :key="index">
+                v-for="(item, index) in topMenuItems" :key="index">
                 <t-tooltip :content="item.title" placement="right" :disabled="!uiStore.sidebarCompact">
                     <button type="button" @click="handleMenuClick(item.path)" @mouseenter="mouseenteMenu(item.path)"
                         @mouseleave="mouseleaveMenu(item.path)" :data-guide="`nav-${item.path}`"
@@ -95,45 +95,10 @@
                             </div>
                             <template v-if="!uiStore.sidebarCompact">
                                 <span class="menu_title" :title="item.title">{{ item.title }}</span>
-                                <span v-if="item.path === 'organizations' && orgStore.totalPendingJoinRequestCount > 0"
-                                    class="menu-pending-badge"
-                                    :title="t('organization.settings.pendingJoinRequestsBadge')">{{
-                                        orgStore.totalPendingJoinRequestCount }}</span>
-                                <span v-if="item.path === 'toolbox' && toolboxPreview.length" class="menu-toolbox-stack"
-                                    :title="toolboxPreview.map((tool) => tool.key === 'browserconnection' && browserStackStatus
-                                        ? `${t(tool.title)} (${t(`localBrowser.${browserStackStatus}`)})` : t(tool.title)).join(' · ')">
-                                    <span v-for="tool in toolboxPreview" :key="tool.key" class="menu-toolbox-stack__item">
-                                        <template v-if="tool.key === 'browserconnection'">
-                                            <BrowserIcon width="12" height="12" />
-                                            <i v-if="browserStackStatus" class="menu-toolbox-stack__status"
-                                                :class="`is-${browserStackStatus}`" aria-hidden="true" />
-                                        </template>
-                                        <t-icon v-else :name="tool.icon" size="12px" />
-                                    </span>
-                                </span>
                             </template>
                         </div>
                     </button>
                 </t-tooltip>
-            </div>
-
-            <div v-if="advancedMenuItems.length" class="menu_box">
-                <button type="button" class="menu_item" aria-label="更多功能（试用）"
-                    :aria-expanded="advancedMenuExpanded" @click="advancedMenuExpanded = !advancedMenuExpanded">
-                    <div class="menu_item-box"><div class="menu_icon"><t-icon name="more" size="18px" /></div>
-                        <span v-if="!uiStore.sidebarCompact" class="menu_title">更多功能 <small>试用</small></span>
-                    </div>
-                </button>
-                <template v-if="advancedMenuExpanded">
-                    <t-tooltip v-for="item in advancedMenuItems" :key="item.path" :content="item.title" placement="right" :disabled="!uiStore.sidebarCompact">
-                        <button type="button" class="menu_item" :class="{ menu_item_active: isMenuItemActive(item.path) }"
-                            :aria-label="item.title" :aria-current="isMenuItemActive(item.path) ? 'page' : undefined" @click="handleMenuClick(item.path)">
-                            <div class="menu_item-box"><div class="menu_icon"><t-icon :name="item.path === 'agents' ? 'user' : item.path === 'artifacts' ? 'file' : 'tools'" size="18px" /></div>
-                                <span v-if="!uiStore.sidebarCompact" class="menu_title">{{ item.title }}</span>
-                            </div>
-                        </button>
-                    </t-tooltip>
-                </template>
             </div>
 
             <!-- 历史会话：按来源筛选后统一按日期分组展示 -->
@@ -289,11 +254,6 @@ import { logout as logoutApi } from '@/api/auth';
 import { useMenuStore } from '@/stores/menu';
 import { useSessionActivityStore } from '@/stores/sessionActivity';
 import { useAuthStore } from '@/stores/auth';
-import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities';
-import { TOOLBOX_ITEMS, canAccessToolboxSection } from '@/config/toolbox';
-import BrowserIcon from '@/components/icons/BrowserIcon.vue';
-import { useBrowserConnectionStore } from '@/stores/browserConnection';
-import { useOrganizationStore } from '@/stores/organization';
 import { useUIStore } from '@/stores/ui';
 import { useCommandPaletteStore } from '@/stores/commandPalette';
 import { MessagePlugin, DialogPlugin, Icon as TIcon } from "tdesign-vue-next";
@@ -336,24 +296,7 @@ const sessionActivity = useSessionActivityStore();
 const { entries: sessionActivityEntries, unread: sessionUnread } = storeToRefs(sessionActivity);
 let sessionActivityTimer: ReturnType<typeof setInterval> | undefined;
 const authStore = useAuthStore();
-const deploymentCapabilities = useDeploymentCapabilitiesStore();
-const toolboxPreview = computed(() => TOOLBOX_ITEMS.filter((item) => canAccessToolboxSection(item.key, {
-    currentTenantRole: authStore.currentTenantRole,
-    canAccessAllTenants: authStore.canAccessAllTenants,
-    hasRole: (role) => authStore.hasRole(role),
-    isSupported: (capability) => deploymentCapabilities.isSupported(capability),
-})));
-const orgStore = useOrganizationStore();
 const uiStore = useUIStore();
-const browserConnection = useBrowserConnectionStore();
-const browserStackStatus = computed(() => {
-    if (!uiStore.sidebarBrowserStatus) return '';
-    if (!browserConnection.loaded || !browserConnection.enabled || !browserConnection.device) return '';
-    return browserConnection.connected ? 'connected' : 'offline';
-});
-watch(() => uiStore.sidebarBrowserStatus && toolboxPreview.value.some((tool) => tool.key === 'browserconnection'), (visible) => {
-    if (visible && !browserConnection.loaded) browserConnection.refresh().catch(() => {});
-}, { immediate: true });
 const commandPaletteStore = useCommandPaletteStore();
 
 // Platform-aware label for the ⌘K hint. navigator.platform is deprecated but
@@ -464,7 +407,7 @@ const isMenuItemActive = (itemPath: string): boolean => {
 
     switch (itemPath) {
         case 'research':
-            return currentRoute === 'researchWorkspace';
+            return ['researchWorkspace', 'knowledgeBaseList', 'knowledgeBaseDetail', 'knowledgeBaseSettings', 'organizationList'].includes(String(currentRoute || ''));
         case 'knowledge-bases':
             return currentRoute === 'knowledgeBaseList' ||
                 currentRoute === 'knowledgeBaseDetail' ||
@@ -511,19 +454,11 @@ watch(() => uiStore.sidebarCompact, async () => {
     sidebarToggleRef.value?.focus()
 })
 
-const TOP_MENU_PATHS = new Set(['research', 'creatChat', 'knowledge-bases', 'artifacts', 'agents', 'toolbox', 'organizations']);
+const TOP_MENU_PATHS = new Set(['research', 'creatChat']);
 
 const topMenuItems = computed<MenuItem[]>(() => {
     return (visibleMenuArr.value as unknown as MenuItem[]).filter((item: MenuItem) => TOP_MENU_PATHS.has(item.path));
 });
-const advancedMenuPaths = new Set(['artifacts', 'agents', 'toolbox']);
-const advancedMenuExpanded = ref(false);
-const primaryMenuItems = computed(() => topMenuItems.value.filter(item => !advancedMenuPaths.has(item.path)));
-const advancedMenuItems = computed(() => topMenuItems.value.filter(item => advancedMenuPaths.has(item.path)));
-watch(() => route.path, path => {
-    if ([...advancedMenuPaths].some(item => path.startsWith(`/platform/${item}`))) advancedMenuExpanded.value = true;
-}, { immediate: true });
-
 const bottomMenuItems = computed<MenuItem[]>(() => {
     return (visibleMenuArr.value as unknown as MenuItem[]).filter((item: MenuItem) => !TOP_MENU_PATHS.has(item.path));
 });
@@ -1118,10 +1053,7 @@ onMounted(async () => {
         ensureSessionInSidebar(initialChatId);
         await syncActiveBucketFromChat(initialChatId);
     }
-    // 若组织列表未加载则拉取一次，用于侧栏「待审批」角标
-    if (deploymentCapabilities.isSupported('organizations') && orgStore.organizations.length === 0) {
-        orgStore.fetchOrganizations();
-    }
+
 });
 
 onUnmounted(() => {

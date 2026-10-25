@@ -20,6 +20,7 @@ Retrieved content uses request-local source handles: cN identifies a knowledge c
 
 const citationEnabledProtocolPrompt = `
 - Source citations are enabled for this answer. Cite a knowledge chunk with exactly <ref id="cN"/> and a web page with exactly <ref id="wN"/>.
+- When the supplied evidence supports your factual answer, attach inline citations to its key claims, quotations, experimental numbers and corrections of a false premise. Do not omit all citations from a source-based factual answer. A refusal for missing evidence must not borrow irrelevant citations.
 - Cite only cN/wN handles backed by tool results for the current task, and only when that source supports the adjacent
   claim. Never cite dN/bN.
 - Each cN covers only its own supplied text or image evidence, not every chunk of the same document.
@@ -134,7 +135,10 @@ func publicAttr(expression *regexp.Regexp, tag string) string {
 }
 
 var (
-	refTagRE       = regexp.MustCompile(`(?i)<ref\s+id\s*=\s*"([^"]+)"\s*/?>`)
+	// Models sometimes typeset ASCII attribute quotes as smart quotes in a
+	// localized answer. Normalize that syntax only; the captured handle still
+	// has to resolve to this request's citable registry entry below.
+	refTagRE       = regexp.MustCompile(`(?i)<ref\s+id\s*=\s*["“”]([^"“”<>[:space:]]+)["“”]\s*/?>`)
 	refCandidateRE = regexp.MustCompile(`(?is)<ref(?:\s|$)[^>]*(?:>|$)`)
 	modelKBTagRE   = regexp.MustCompile(`(?is)<kb(?:\s|$)[^>]*(?:>|$)`)
 	modelWebTagRE  = regexp.MustCompile(`(?is)<web(?:\s|$)[^>]*(?:>|$)`)

@@ -37,18 +37,17 @@ func TestBuildFallbackMessages_PrependsSystemAndEndsWithUser(t *testing.T) {
 	assert.Equal(t, "这个文件内容", last.Content)
 }
 
-// TestBuildFallbackMessages_PrefersRewriteQuery verifies the trailing user turn
-// uses the rewritten query when available.
-func TestBuildFallbackMessages_PrefersRewriteQuery(t *testing.T) {
+// Retrieval rewrites must not replace the user's writing requirements.
+func TestBuildFallbackMessages_PreservesOriginalRequest(t *testing.T) {
 	cm := &types.ChatManage{}
-	cm.Query = "它怎么样"
+	cm.Query = "请用两句话说明它怎么样"
 	cm.RewriteQuery = "混元大模型性能怎么样"
 
 	msgs := buildFallbackMessages(cm, "fallback instruction")
 
 	last := msgs[len(msgs)-1]
 	assert.Equal(t, "user", last.Role)
-	assert.Equal(t, "混元大模型性能怎么样", last.Content)
+	assert.Equal(t, "请用两句话说明它怎么样", last.Content)
 }
 
 // TestBuildFallbackMessages_EmptyPromptSkipsSystem ensures we don't inject an

@@ -105,8 +105,8 @@ type OrganizationRepository interface {
 // read-only on shared resources.
 type KBShareService interface {
 	// Share Management
-	ShareKnowledgeBase(ctx context.Context, kbID string, orgID string, userID string, tenantID uint64, permission types.OrgMemberRole) (*types.KnowledgeBaseShare, error)
-	UpdateSharePermission(ctx context.Context, shareID string, permission types.OrgMemberRole, userID string, tenantID uint64) error
+	ShareKnowledgeBase(ctx context.Context, kbID string, orgID string, userID string, tenantID uint64, permission types.OrgMemberRole, allowDownload ...*bool) (*types.KnowledgeBaseShare, error)
+	UpdateSharePermission(ctx context.Context, shareID string, permission types.OrgMemberRole, userID string, tenantID uint64, allowDownload ...*bool) error
 	RemoveShare(ctx context.Context, shareID string, userID string, tenantID uint64) error
 
 	// Query

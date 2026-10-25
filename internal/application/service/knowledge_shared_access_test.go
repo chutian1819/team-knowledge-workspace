@@ -18,11 +18,11 @@ type fakeKBShareService struct {
 	allowedKBs map[string]bool
 }
 
-func (f *fakeKBShareService) ShareKnowledgeBase(context.Context, string, string, string, uint64, types.OrgMemberRole) (*types.KnowledgeBaseShare, error) {
+func (f *fakeKBShareService) ShareKnowledgeBase(context.Context, string, string, string, uint64, types.OrgMemberRole, ...*bool) (*types.KnowledgeBaseShare, error) {
 	return nil, errors.New("not implemented")
 }
 
-func (f *fakeKBShareService) UpdateSharePermission(context.Context, string, types.OrgMemberRole, string, uint64) error {
+func (f *fakeKBShareService) UpdateSharePermission(context.Context, string, types.OrgMemberRole, string, uint64, ...*bool) error {
 	return errors.New("not implemented")
 }
 

@@ -84,6 +84,7 @@ func prepareMessagesWithHistory(chatManage *types.ChatManage) []chat.Message {
 	// placeholders have been rendered, so a remembered sentence can never be
 	// substituted into prompt structure.
 	systemPrompt += chatManage.MemoryPrompt
+	systemPrompt += chatManage.WritingRulePrompt
 
 	chatMessages := []chat.Message{
 		{Role: "system", Content: systemPrompt},

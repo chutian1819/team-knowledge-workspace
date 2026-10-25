@@ -14,6 +14,7 @@
                     <span class="tag_name">{{ item.name }}</span>
                 </span>
             </div>
+            <details v-if="session.writing_rules?.length" class="writing-rule-usage"><summary>本轮选用的写作经验 · {{ session.writing_rules.length }}</summary><p v-for="rule in session.writing_rules" :key="rule.id"><strong>{{ rule.name }} · v{{ rule.version }}</strong><br />{{ rule.instruction }}</p></details>
             <div v-if="session.isRagMode" class="rag-answer-stack">
                 <RagPipelineProgress :session="session" :embedded-mode="embeddedMode" />
                 <AgentStreamDisplay v-if="session.isAgentMode" :session="session" :session-id="sessionId"
@@ -529,6 +530,8 @@ onBeforeUnmount(() => {
 });
 </script>
 <style lang="less" scoped>
+.writing-rule-usage { font-size: var(--app-text-sm); color: var(--td-text-color-secondary); summary { cursor: pointer; } p { margin: 8px 0; white-space: pre-wrap; line-height: 1.7; } }
+
 @import '../../../components/css/chat-markdown.less';
 @import '../../../components/css/chat-message-shared.less';
 @import '../../../components/css/chat-citations.less';

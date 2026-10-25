@@ -1996,14 +1996,17 @@ func (h *KnowledgeHandler) DownloadKnowledgeFile(c *gin.Context) {
 		return
 	}
 
-	// Keep a handler-level Editor check in addition to the route guard. The
-	// original file is more sensitive than parsed-content reads and must not
-	// be downloadable through a read-only organization share.
-	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleEditor)
+	item, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
 	if err != nil {
 		c.Error(err)
 		return
 	}
+	grant, err := resolveHandlerKBDownload(c, item.KnowledgeBaseID, h.kbService, h.kbShareService, h.agentShareService)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	effCtx = grant.Context(effCtx)
 	logger.Infof(ctx, "Retrieving knowledge file, ID: %s", secutils.SanitizeForLog(id))
 
 	file, filename, err := h.kgService.GetKnowledgeFile(effCtx, id)
@@ -2176,6 +2179,40 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 	}
 	if allowedKBSet != nil {
 		knowledges = filterKnowledgesByKBAllowSet(knowledges, allowedKBSet)
+	}
+
+	// Batch requests can omit kb_id and therefore do not pass through a
+	// parent-KB route guard. Children may survive a soft-deleted KB; validate
+	// the real parents in one query before exposing any document metadata.
+	if len(knowledges) > 0 {
+		kbIDs := make([]string, 0, len(knowledges))
+		seenKBs := make(map[string]bool)
+		for _, item := range knowledges {
+			if item != nil && !seenKBs[item.KnowledgeBaseID] {
+				kbIDs = append(kbIDs, item.KnowledgeBaseID)
+				seenKBs[item.KnowledgeBaseID] = true
+			}
+		}
+		parents, err := h.kbService.GetKnowledgeBasesByIDsOnly(ctx, kbIDs)
+		if err != nil {
+			c.Error(errors.NewInternalServerError("Failed to retrieve knowledge bases"))
+			return
+		}
+		liveParents := make(map[string]uint64, len(parents))
+		for _, parent := range parents {
+			if parent != nil && !parent.DeletedAt.Valid {
+				liveParents[parent.ID] = parent.TenantID
+			}
+		}
+		visible := make([]*types.Knowledge, 0, len(knowledges))
+		for _, item := range knowledges {
+			if item != nil {
+				if tenantID, live := liveParents[item.KnowledgeBaseID]; live && tenantID == item.TenantID {
+					visible = append(visible, item)
+				}
+			}
+		}
+		knowledges = visible
 	}
 
 	h.attachLastActivity(ctx, knowledges)

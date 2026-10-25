@@ -205,13 +205,14 @@ func sharedKBRow(
 	kbView := buildKBResponse(info.KnowledgeBase, types.SharedStoreDisplay(), nil)
 	row := map[string]interface{}{
 		"shared_by_user_id": info.SharedByUserID,
-		"knowledge_base":   kbView,
-		"share_id":         info.ShareID,
-		"organization_id":  info.OrganizationID,
-		"org_name":         info.OrgName,
-		"permission":       info.Permission,
-		"source_tenant_id": info.SourceTenantID,
-		"shared_at":        info.SharedAt,
+		"knowledge_base":    kbView,
+		"share_id":          info.ShareID,
+		"organization_id":   info.OrganizationID,
+		"org_name":          info.OrgName,
+		"permission":        info.Permission,
+		"can_download":      info.CanDownload,
+		"source_tenant_id":  info.SourceTenantID,
+		"shared_at":         info.SharedAt,
 	}
 	for k, v := range extras {
 		row[k] = v
@@ -513,10 +514,12 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 	}
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 	storeView := h.resolveKBStoreView(c.Request.Context(), kb, tenantID)
-	var extras map[string]interface{}
+	extras := map[string]interface{}{}
+	downloadGrant, downloadErr := access.ResolveKBDownload(c.Request.Context(), middleware.KBAccessRequest(c), kb, h.kbShareService, h.agentShareService)
+	extras["can_download"] = downloadErr == nil && downloadGrant != nil
 	if kb.TenantID != tenantID && permission != "" {
 		// Include my_permission in data so frontend can show role (e.g. "只读") instead of "--" for agent-visible KBs
-		extras = map[string]interface{}{"my_permission": permission}
+		extras["my_permission"] = permission
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView, extras)})
 }

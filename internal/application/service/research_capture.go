@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
@@ -21,6 +22,21 @@ import (
 )
 
 const TypeResearchCapture = "research:capture"
+
+// Keep the original id/tenant_id wire contract while carrying the HTTP trace
+// through both the first enqueue and an explicit retry.
+type researchCapturePayload struct {
+	types.TracingContext
+	ID       string `json:"id"`
+	TenantID uint64 `json:"tenant_id"`
+}
+
+func researchCaptureTask(ctx context.Context, j *types.ResearchCaptureJob) *asynq.Task {
+	payload := researchCapturePayload{ID: j.ID, TenantID: j.TenantID}
+	langfuse.InjectTracing(ctx, &payload)
+	raw, _ := json.Marshal(payload)
+	return asynq.NewTask(TypeResearchCapture, raw)
+}
 
 type ResearchCaptureService struct {
 	Repo   *repository.ResearchCaptureRepository
@@ -338,7 +354,7 @@ func (s *ResearchCaptureService) Start(ctx context.Context, kbID, kind string, r
 			return nil, werrors.NewConflictError("idempotency key already used by another request")
 		}
 		if existing.Status == "queued" {
-			if err := s.enqueue(&existing); err != nil {
+			if err := s.enqueue(ctx, &existing); err != nil {
 				return nil, err
 			}
 		}
@@ -414,15 +430,14 @@ func (s *ResearchCaptureService) Start(ctx context.Context, kbID, kind string, r
 		return nil, err
 	}
 	if saved.Status == "queued" {
-		if err := s.enqueue(saved); err != nil {
+		if err := s.enqueue(ctx, saved); err != nil {
 			return saved, err
 		}
 	}
 	return saved, nil
 }
-func (s *ResearchCaptureService) enqueue(j *types.ResearchCaptureJob) error {
-	payload, _ := json.Marshal(map[string]any{"id": j.ID, "tenant_id": j.TenantID})
-	_, err := s.queue.Enqueue(asynq.NewTask(TypeResearchCapture, payload), asynq.Queue(types.QueueMaintenance), asynq.TaskID("research-capture:"+j.ID), asynq.MaxRetry(3), asynq.Timeout(20*time.Minute))
+func (s *ResearchCaptureService) enqueue(ctx context.Context, j *types.ResearchCaptureJob) error {
+	_, err := s.queue.Enqueue(researchCaptureTask(ctx, j), asynq.Queue(types.QueueMaintenance), asynq.TaskID("research-capture:"+j.ID), asynq.MaxRetry(3), asynq.Timeout(20*time.Minute))
 	if errors.Is(err, asynq.ErrTaskIDConflict) {
 		return nil
 	}
@@ -446,8 +461,7 @@ func (s *ResearchCaptureService) Retry(ctx context.Context, kb, id string) (*typ
 		return j, nil
 	}
 	// A fresh delivery ID allows an explicitly retried archived task to run.
-	payload, _ := json.Marshal(map[string]any{"id": j.ID, "tenant_id": j.TenantID})
-	_, err = s.queue.Enqueue(asynq.NewTask(TypeResearchCapture, payload), asynq.Queue(types.QueueMaintenance), asynq.MaxRetry(3), asynq.Timeout(20*time.Minute))
+	_, err = s.queue.Enqueue(researchCaptureTask(ctx, j), asynq.Queue(types.QueueMaintenance), asynq.MaxRetry(3), asynq.Timeout(20*time.Minute))
 	return j, err
 }
 func (s *ResearchCaptureService) Job(ctx context.Context, kb, id string) (*types.ResearchCaptureJob, error) {

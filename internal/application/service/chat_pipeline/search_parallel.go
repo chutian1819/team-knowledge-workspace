@@ -154,7 +154,18 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 
 	// Merge results from both searches
 	chatManage.SearchResult = append(chunkCM.SearchResult, entityCM.SearchResult...)
+	chatManage.PlannedRetrievals = chunkCM.PlannedRetrievals
+	chatManage.SearchTargets = chunkCM.SearchTargets
 	chatManage.SearchResult = removeDuplicateResults(chatManage.SearchResult)
+	if chatManage.ExclusiveDocumentScope {
+		var scoped []*types.SearchResult
+		for _, r := range chatManage.SearchResult {
+			if r != nil && containsEvidenceID(chatManage.KnowledgeIDs, r.KnowledgeID) {
+				scoped = append(scoped, r)
+			}
+		}
+		chatManage.SearchResult = scoped
+	}
 
 	for name, err := range errs {
 		logger.Warnf(ctx, "[SearchParallel] %s error: %v", name, err.Err)

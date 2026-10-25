@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { nextTick } from "vue";
-import { BUILTIN_QUICK_ANSWER_ID, BUILTIN_SMART_REASONING_ID } from "@/api/agent";
+import { BUILTIN_QUICK_ANSWER_ID, BUILTIN_SMART_REASONING_ID, BUILTIN_RESEARCH_ASSISTANT_ID } from "@/api/agent";
 import { getApiBaseUrl } from "@/utils/api-base";
 import { isAgentStreamAgentId } from "@/utils/agent-mode";
 import { loadAndReconcileSettings } from "@/stores/settingsStorage";
@@ -122,6 +122,8 @@ export const useSettingsStore = defineStore("settings", {
     _isApplyingSessionState: false,
     // Session-only preference: never written into global settings/localStorage.
     reasoningEffortOverride: '' as ReasoningLevel | '',
+    selectedWritingRuleIds: [] as string[],
+    writingTemplateId: '',
   }),
 
   getters: {
@@ -469,7 +471,7 @@ export const useSettingsStore = defineStore("settings", {
       // 根据智能体类型自动切换 Agent 模式
       if (agentId === BUILTIN_QUICK_ANSWER_ID) {
         this.settings.isAgentEnabled = false;
-      } else if (agentId === BUILTIN_SMART_REASONING_ID) {
+      } else if (agentId === BUILTIN_SMART_REASONING_ID || agentId === BUILTIN_RESEARCH_ASSISTANT_ID) {
         this.settings.isAgentEnabled = true;
       }
       // 自定义智能体需要根据其配置来决定
@@ -508,6 +510,8 @@ export const useSettingsStore = defineStore("settings", {
 
     // 还原默认（如果有快照），用于离开会话或跨会话切换时。
     restoreDefaultsIfSnapshotted() {
+      this.selectedWritingRuleIds = [];
+      this.writingTemplateId = "";
       this.reasoningEffortOverride = '';
       if (!this._defaultsSnapshot) return;
       this.settings = this._defaultsSnapshot;
@@ -519,7 +523,10 @@ export const useSettingsStore = defineStore("settings", {
     // 新会话首条发送沿用 createChat 的输入态，不能被异步返回的空/旧记录覆盖。
     // preserveDraft 必须在请求 session 详情之前捕获，而不是响应返回时读取。
     hydrateSessionInputState(state: SessionLastRequestStatePayload | null | undefined, preserveDraft = false) {
-      if (!state || preserveDraft) return;
+      if (preserveDraft) return;
+      this.selectedWritingRuleIds = [...(state?.writing_rule_ids || [])];
+      this.writingTemplateId = state?.writing_template_id || "";
+      if (!state) return;
       this.snapshotAsDefaultsIfNeeded();
       this.applyLastRequestState(state);
     },
@@ -619,6 +626,8 @@ export const useSettingsStore = defineStore("settings", {
 // 后端 sessions.last_request_state JSON 形状（与 SessionLastRequestState 对齐）。
 // 字段全部可选——历史会话或新建会话首发前的请求没有这条记录。
 export interface SessionLastRequestStatePayload {
+  writing_rule_ids?: string[];
+  writing_template_id?: string;
   reasoning_effort?: string;
   agent_id?: string;
   agent_enabled?: boolean;

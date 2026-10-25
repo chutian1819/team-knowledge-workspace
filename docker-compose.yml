@@ -123,7 +123,9 @@ services:
       - COS_TEMP_REGION=${COS_TEMP_REGION:-}
 
       # 认证 / 空间 / RBAC / 审计
-      # 禁止新用户注册（生产建议 true）
+      # 注册模式：self_serve（开放）/ invite_register（仅邀请注册）/ invite_only（禁止注册）
+      - WEKNORA_AUTH_REGISTRATION_MODE=${WEKNORA_AUTH_REGISTRATION_MODE:-}
+      # 禁止所有密码注册（含邀请注册），优先级高于注册模式
       - DISABLE_REGISTRATION=${DISABLE_REGISTRATION:-false}
       # 开启后密码必须包含大小写字母、数字和特殊字符，特殊字符包含：!@#$%^&*()_+-=[]{}|;:,.<>?
       - WEKNORA_AUTH_COMPLEX_PASSWORD_ENABLED=${WEKNORA_AUTH_COMPLEX_PASSWORD_ENABLED:-false}

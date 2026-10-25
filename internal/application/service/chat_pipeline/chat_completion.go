@@ -67,6 +67,13 @@ func (p *PluginChatCompletion) OnEvent(
 		})
 		return ErrModelCall.WithError(err)
 	}
+	if len(chatManage.MergeResult) > 0 && !IsLengthFinishReason(chatResponse.FinishReason) {
+		verified, reviewErr := reviewSourcedAnswer(ctx, chatModel, chatMessages, opt, chatResponse.Content)
+		if reviewErr != nil {
+			return ErrModelCall.WithError(reviewErr)
+		}
+		chatResponse.Content = verified
+	}
 	modelContext.DecodeResponse(chatResponse)
 	if orphans := modelContext.OrphanResourceHandles(chatResponse.Content); len(orphans) > 0 {
 		pipelineWarn(ctx, "Completion", "orphan_resource_handles", map[string]interface{}{

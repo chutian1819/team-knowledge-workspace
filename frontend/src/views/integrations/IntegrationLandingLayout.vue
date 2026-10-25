@@ -7,7 +7,6 @@
           <slot name="actions" />
         </div>
       </div>
-      <p v-if="subtitle" class="landing-hero__subtitle">{{ subtitle }}</p>
       <div v-if="$slots.tags" class="landing-hero__tags">
         <slot name="tags" />
       </div>
@@ -22,6 +21,7 @@
       </section>
     </div>
 
+    <p v-if="subtitle" class="app-page-note">{{ subtitle }}</p>
     <footer v-if="$slots.footer" class="landing-footer">
       <slot name="footer" />
     </footer>

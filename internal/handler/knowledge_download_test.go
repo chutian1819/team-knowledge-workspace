@@ -64,6 +64,28 @@ type downloadShareStub struct {
 	permission types.OrgMemberRole
 }
 
+type independentDownloadShare struct {
+	downloadShareStub
+	allowed bool
+}
+
+func (s *independentDownloadShare) CheckTenantKBDownload(context.Context, string, uint64) (bool, error) {
+	return s.allowed, nil
+}
+
+func TestBatchDownloadKnowledgeAllowsAuthorizedViewerWithoutEditing(t *testing.T) {
+	svc := &downloadKnowledgeStub{items: []*types.Knowledge{{ID: "a", TenantID: 8, KnowledgeBaseID: "kb-1", FilePath: "stored"}}, names: map[string]string{"a": "file.txt"}, expectedTenant: 8}
+	share := &independentDownloadShare{downloadShareStub: downloadShareStub{permission: types.OrgRoleViewer}, allowed: true}
+	w := runBatchDownload(t, svc, []string{"a"}, &types.KnowledgeBase{ID: "kb-1", TenantID: 8}, share, nil, types.TenantRoleViewer)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, []string{"a"}, svc.opened)
+	share.allowed = false
+	svc.opened = nil
+	w = runBatchDownload(t, svc, []string{"a"}, &types.KnowledgeBase{ID: "kb-1", TenantID: 8}, share, nil, types.TenantRoleViewer)
+	require.Equal(t, http.StatusForbidden, w.Code)
+	require.Empty(t, svc.opened)
+}
+
 func (s *downloadShareStub) CheckTenantKBPermission(
 	context.Context, string, uint64, types.TenantRole,
 ) (types.OrgMemberRole, bool, error) {
@@ -77,13 +99,18 @@ func runBatchDownload(
 	kb *types.KnowledgeBase,
 	share interfaces.KBShareService,
 	scope *types.TenantAPIKeyScope,
+	roles ...types.TenantRole,
 ) *httptest.ResponseRecorder {
 	t.Helper()
+	role := types.TenantRoleContributor
+	if len(roles) > 0 {
+		role = roles[0]
+	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler(), func(c *gin.Context) {
 		ctx := types.WithCaller(c.Request.Context(), types.Caller{
-			TenantID: 7, UserID: "user-1", Role: types.TenantRoleContributor,
+			TenantID: 7, UserID: "user-1", Role: role,
 		})
 		ctx = types.WithExecutionTenant(ctx, 7)
 		if scope != nil {

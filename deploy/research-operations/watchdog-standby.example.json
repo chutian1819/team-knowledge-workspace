@@ -1,0 +1,12 @@
+{
+  "interval_seconds": 15,
+  "failure_threshold": 3,
+  "startup_grace_seconds": 20,
+  "recovery_cooldown_seconds": 60,
+  "max_cooldown_seconds": 300,
+  "stable_reset_seconds": 300,
+  "profiles": [
+    {"name": "primary", "config": "frpc.toml", "same_public_url_verified": true},
+    {"name": "standby", "config": "frpc-standby.toml", "same_public_url_verified": true}
+  ]
+}

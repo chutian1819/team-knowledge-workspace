@@ -1,5 +1,5 @@
 <template>
-  <t-badge :count="unreadCount" :max-count="99" :offset="[6, 4]" class="global-invitation-bell">
+  <t-badge v-if="!auth.isLiteMode" :count="unreadCount" :max-count="99" :offset="[6, 4]" class="global-invitation-bell">
     <button type="button" class="global-invitation-bell__btn" :aria-label="t('sharingNotifications.title')" :title="t('sharingNotifications.title')" @click="openNotifications"><t-icon name="notification" size="18px" /></button>
   </t-badge>
   <t-dialog v-model:visible="visible" :header="t('sharingNotifications.title')" :footer="false" width="min(560px, calc(100vw - 32px))" :close-on-esc-keydown="true">
@@ -35,11 +35,13 @@ const dateLabel = (value: string) => {
 }
 function openNotifications() { visible.value = true; void notifications.refresh(); void auth.fetchPendingInvitationCount() }
 async function openShare(id: string) {
+  const principal = `${auth.user?.id}:${auth.effectiveTenantId}`
   await notifications.refresh()
-  if (notifications.error) return
+  if (notifications.error || principal !== `${auth.user?.id}:${auth.effectiveTenantId}`) return
   const item = notifications.items.find(item => item.share_id === id)
   if (!item) { MessagePlugin.warning(t('sharingNotifications.unavailable')); return }
   await notifications.markRead([id])
+  if (principal !== `${auth.user?.id}:${auth.effectiveTenantId}`) return
   visible.value = false
   await router.push(sharedKnowledgeLocation(item))
 }

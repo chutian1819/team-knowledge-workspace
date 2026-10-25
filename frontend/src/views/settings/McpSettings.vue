@@ -2,9 +2,6 @@
   <div class="mcp-settings">
     <div class="section-header">
       <h2>{{ $t('mcpSettings.title') }}</h2>
-      <p class="section-description">
-        {{ $t('mcpSettings.description') }}
-      </p>
     </div>
 
     <div v-if="loading" class="loading-container" role="status" aria-live="polite">
@@ -123,6 +120,10 @@
       @success="handleDialogSuccess"
       @created="handleDialogCreated"
     />
+
+    <footer class="app-page-note"><p class="section-description">
+        {{ $t('mcpSettings.description') }}
+      </p></footer>
   </div>
 </template>
 

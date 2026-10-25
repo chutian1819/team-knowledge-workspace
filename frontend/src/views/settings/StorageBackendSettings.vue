@@ -4,7 +4,6 @@
       <div class="section-header__top">
         <div>
           <h2>{{ t('settings.storage.title') }}</h2>
-          <p class="section-description">{{ t('settings.storageBackend.description') }}</p>
         </div>
       </div>
     </div>
@@ -241,6 +240,8 @@
         </t-button>
       </template>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('settings.storageBackend.description') }}</p></footer>
   </div>
 </template>
 

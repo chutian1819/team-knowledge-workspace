@@ -13,12 +13,21 @@ export const useShareNotificationsStore = defineStore('shareNotifications', () =
   const saving = ref(false)
   const error = ref(false)
   let generation = 0
+  let inFlight: Promise<void> | undefined
   const items = computed(() => shareNotificationItems(shares.value, readIds.value))
   const unreadCount = computed(() => items.value.filter(item => !item.read).length)
   const principal = computed(() => `${auth.user?.id || ''}:${auth.effectiveTenantId || ''}`)
 
-  async function refresh() {
-    if (!auth.isLoggedIn || !auth.effectiveTenantId || loading.value) return
+  function refresh(): Promise<void> {
+    if (inFlight) return inFlight
+    const request = fetchNotifications()
+    inFlight = request
+    void request.finally(() => { if (inFlight === request) inFlight = undefined })
+    return request
+  }
+
+  async function fetchNotifications() {
+    if (!auth.isLoggedIn || auth.isLiteMode || !auth.effectiveTenantId || loading.value) return
     const request = generation
     loading.value = true
     try {
@@ -56,6 +65,7 @@ export const useShareNotificationsStore = defineStore('shareNotifications', () =
 
   watch(principal, () => {
     generation++
+    inFlight = undefined
     shares.value = []
     readIds.value = []
     loading.value = false

@@ -677,8 +677,8 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 // (preserve existing value) from "explicit false". See
 // types.UserPreferences for the persistence-layer counterpart.
 type updateMyPreferencesRequest struct {
-	ReadShareIDs *[]string `json:"read_share_ids" binding:"omitempty,max=2000,dive,max=64"`
-	BrowserSearchInstructions *string `json:"browser_search_instructions" binding:"omitempty,max=4000"`
+	ReadShareIDs              *[]string `json:"read_share_ids" binding:"omitempty,max=2000,dive,max=64"`
+	BrowserSearchInstructions *string   `json:"browser_search_instructions" binding:"omitempty,max=4000"`
 	// LastActiveTenantID lets clients persist "after a fresh login,
 	// drop me back into this workspace" across devices. The SPA sends
 	// this after every tenant switch; POST /auth/switch-tenant records

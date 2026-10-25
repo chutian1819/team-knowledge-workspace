@@ -38,7 +38,6 @@
           <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importOverlay" />
         </div>
       </div>
-      <p class="section-description">{{ t('modelCatalog.description') }}</p>
     </header>
 
     <t-alert v-if="state?.deployment_error" theme="warning" class="catalog-alert"
@@ -327,6 +326,8 @@
         <p v-if="state.history.length === 0" class="drawer-hint">{{ t('modelCatalog.historyEmpty') }}</p>
       </section>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('modelCatalog.description') }}</p></footer>
   </div>
 </template>
 

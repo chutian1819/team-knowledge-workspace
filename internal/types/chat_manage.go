@@ -167,7 +167,16 @@ func (c *ChatManage) RecordRetrievalCut(stage string, candidates int) {
 type PipelineState struct {
 	RewriteQuery string      `json:"rewrite_query,omitempty"`
 	Intent       QueryIntent `json:"intent,omitempty"`
-	History      []*History  `json:"history,omitempty"`
+	// SearchQueries are bounded, independent evidence questions for a compound
+	// request. They never carry answers or grant access to additional sources.
+	SearchQueries []string `json:"search_queries,omitempty"`
+	// ExclusiveDocumentScope narrows existing, authorized targets to explicitly
+	// selected documents when the user asks to use only those documents.
+	ExclusiveDocumentScope bool               `json:"-"`
+	PlannedRetrievals      []PlannedRetrieval `json:"-"`
+	// EvidenceChunkIDs keeps each sub-question represented across later cuts.
+	EvidenceChunkIDs []string   `json:"-"`
+	History          []*History `json:"history,omitempty"`
 	// HistoryLoaded records that History was fetched this turn, so an empty
 	// History (a first turn) is not fetched again by a later stage.
 	HistoryLoaded bool `json:"-"`
@@ -198,12 +207,18 @@ type PipelineState struct {
 
 	// MemoryPrompt is the long-term memory envelope appended to the system
 	// prompt for this turn, empty when memory is off or nothing matched.
-	MemoryPrompt string `json:"-"`
+	MemoryPrompt      string `json:"-"`
+	WritingRulePrompt string `json:"-"`
 	// UsedMemories mirrors MemoryPrompt in structured form so the answer can
 	// tell the user which memories it saw.
 	UsedMemories UsedMemories `json:"-"`
 	// RerankDiagnostics records what the rerank stage did this turn.
 	RerankDiagnostics *RerankDiagnostics `json:"-"`
+}
+
+type PlannedRetrieval struct {
+	Query   string
+	Results []*SearchResult
 }
 
 // PipelineContext holds runtime context for the current pipeline execution.
@@ -340,19 +355,23 @@ func (c *ChatManage) Clone() *ChatManage {
 			IntentPromptOverrides:    maps.Clone(c.IntentPromptOverrides),
 		},
 		PipelineState: PipelineState{
-			RewriteQuery:         c.RewriteQuery,
-			Intent:               c.Intent,
-			ImageDescription:     c.ImageDescription,
-			QuotedContext:        c.QuotedContext,
-			SystemPromptOverride: c.SystemPromptOverride,
-			MemoryPrompt:         c.MemoryPrompt,
-			UsedMemories:         append(UsedMemories(nil), c.UsedMemories...),
-			RenderedContexts:     c.RenderedContexts,
-			ContextImages:        slices.Clone(c.ContextImages),
-			ContextImageChunkIDs: slices.Clone(c.ContextImageChunkIDs),
-			Entity:               entity,
-			EntityKBIDs:          entityKBIDs,
-			EntityKnowledge:      entityKnowledge,
+			RewriteQuery:           c.RewriteQuery,
+			Intent:                 c.Intent,
+			SearchQueries:          slices.Clone(c.SearchQueries),
+			ExclusiveDocumentScope: c.ExclusiveDocumentScope,
+			EvidenceChunkIDs:       slices.Clone(c.EvidenceChunkIDs),
+			ImageDescription:       c.ImageDescription,
+			QuotedContext:          c.QuotedContext,
+			SystemPromptOverride:   c.SystemPromptOverride,
+			MemoryPrompt:           c.MemoryPrompt,
+			WritingRulePrompt:      c.WritingRulePrompt,
+			UsedMemories:           append(UsedMemories(nil), c.UsedMemories...),
+			RenderedContexts:       c.RenderedContexts,
+			ContextImages:          slices.Clone(c.ContextImages),
+			ContextImageChunkIDs:   slices.Clone(c.ContextImageChunkIDs),
+			Entity:                 entity,
+			EntityKBIDs:            entityKBIDs,
+			EntityKnowledge:        entityKnowledge,
 		},
 	}
 }

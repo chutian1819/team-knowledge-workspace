@@ -158,9 +158,10 @@ func (s *sessionService) KnowledgeQA(
 			Language:                types.LanguageNameFromContext(ctx),
 		},
 		PipelineState: types.PipelineState{
-			RewriteQuery:     req.Query,
-			ImageDescription: req.ImageDescription,
-			QuotedContext:    req.QuotedContext,
+			RewriteQuery:      req.Query,
+			ImageDescription:  req.ImageDescription,
+			QuotedContext:     req.QuotedContext,
+			WritingRulePrompt: writingRulePrompt(req.WritingRules),
 		},
 		PipelineContext: types.PipelineContext{
 			EventBus:      eventBus.AsEventBusInterface(),
@@ -1139,11 +1140,11 @@ func buildFallbackMessages(chatManage *types.ChatManage, promptContent string) [
 	// the RAG summary system prompt (SummaryConfig.Prompt) here: that template
 	// forbids prior knowledge ("reply ONLY based on retrieved information"),
 	// which directly contradicts the fallback's purpose.
-	if strings.TrimSpace(promptContent) != "" {
+	if strings.TrimSpace(promptContent+chatManage.WritingRulePrompt) != "" {
 		messages = append(messages, chat.Message{
 			Role: "system",
 			Content: promptContent + "\n\n" + types.SourceDataBoundaryPrompt +
-				"\n\n" + types.SourcedAnswerOutputPrompt,
+				"\n\n" + types.SourcedAnswerOutputPrompt + chatManage.WritingRulePrompt,
 		})
 	}
 
@@ -1153,8 +1154,10 @@ func buildFallbackMessages(chatManage *types.ChatManage, promptContent string) [
 	// turn (the query is also embedded in the system instruction above, but a
 	// trailing user message keeps the chat shape valid for all providers).
 	query := chatManage.Query
-	if rq := strings.TrimSpace(chatManage.RewriteQuery); rq != "" {
-		query = rq
+	// Retrieval rewrites can omit writing constraints such as length or tone.
+	// Preserve the actual request for generation; history resolves follow-ups.
+	if strings.TrimSpace(query) == "" {
+		query = chatManage.RewriteQuery
 	}
 	userMsg := chat.Message{Role: "user", Content: query}
 	if chatManage.ChatModelSupportsVision && len(chatManage.Images) > 0 {
@@ -1167,8 +1170,8 @@ func buildFallbackMessages(chatManage *types.ChatManage, promptContent string) [
 // renderFallbackPrompt renders the fallback prompt template with query and image context.
 func (s *sessionService) renderFallbackPrompt(ctx context.Context, chatManage *types.ChatManage) (string, error) {
 	query := chatManage.Query
-	if rq := strings.TrimSpace(chatManage.RewriteQuery); rq != "" {
-		query = rq
+	if strings.TrimSpace(query) == "" {
+		query = chatManage.RewriteQuery
 	}
 
 	kbDocuments := s.buildKBDocumentListing(ctx, chatManage)

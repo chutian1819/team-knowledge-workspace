@@ -31,6 +31,23 @@ before(async () => {
 
 beforeEach(() => items.clear())
 
+test('readonly research assistant enters the agent pipeline and retains explicit document and tag scope on restore', () => {
+  const store = useSettingsStore(createPinia())
+  store.selectAgent('builtin-research-assistant')
+  assert.equal(store.settings.isAgentEnabled, true)
+  store.hydrateSessionInputState({
+    agent_id: 'builtin-research-assistant', agent_enabled: true,
+    knowledge_base_ids: [], knowledge_ids: ['selected-doc'], tag_ids: ['selected-tag'],
+    mentioned_items: [
+      { id: 'selected-doc', type: 'file', name: 'Selected document', kb_id: 'kb-a' },
+      { id: 'selected-tag', type: 'tag', name: 'Selected tag', kb_id: 'kb-a' },
+    ],
+  })
+  assert.deepEqual(store.getSelectedKnowledgeBases(), [])
+  assert.deepEqual(store.getSelectedFiles(), ['selected-doc'])
+  assert.deepEqual(store.settings.selectedTags, [{ id: 'selected-tag', name: 'Selected tag', kbId: 'kb-a', kbName: undefined }])
+})
+
 after(async () => {
   await server?.close()
   if (savedStorage) Object.defineProperty(globalThis, 'localStorage', savedStorage)
@@ -189,4 +206,23 @@ test('missing session state and first-send hydration preserve the current draft 
 
   assert.equal(JSON.stringify(store.settings), draft)
   assert.equal(store._defaultsSnapshot, null)
+})
+
+test('writing library selection is explicit, session scoped, and never saved as a global default', () => {
+  const store = useSettingsStore(createPinia())
+  assert.deepEqual(store.selectedWritingRuleIds, [])
+  store.selectedWritingRuleIds = ['personal', 'team']
+  store.writingTemplateId = 'brief'
+  store.hydrateSessionInputState(null, true)
+  assert.deepEqual(store.selectedWritingRuleIds, ['personal', 'team'], 'first send keeps the new-chat selection')
+  store.hydrateSessionInputState({ writing_rule_ids: ['existing'], writing_template_id: 'comparison' })
+  assert.deepEqual(store.selectedWritingRuleIds, ['existing'])
+  assert.equal(store.writingTemplateId, 'comparison')
+  store.restoreDefaultsIfSnapshotted()
+  assert.deepEqual(store.selectedWritingRuleIds, [])
+  assert.equal(store.writingTemplateId, '')
+  store.selectedWritingRuleIds = ['stale']
+  store.hydrateSessionInputState(null)
+  assert.deepEqual(store.selectedWritingRuleIds, [])
+  assert.equal(items.get('WeKnora_settings')?.includes('existing') || false, false)
 })

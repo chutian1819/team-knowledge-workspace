@@ -44,6 +44,10 @@ func (s *scopedKBStub) ListKnowledgeBasesByTenantID(context.Context, uint64) ([]
 	return s.kbs, nil
 }
 
+func (s *scopedKBStub) GetKnowledgeBasesByIDsOnly(context.Context, []string) ([]*types.KnowledgeBase, error) {
+	return s.kbs, nil
+}
+
 type scopedKnowledgeStub struct {
 	interfaces.KnowledgeService
 	batchCalls, searchCalls int

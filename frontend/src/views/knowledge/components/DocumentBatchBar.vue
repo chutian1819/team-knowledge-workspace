@@ -51,10 +51,10 @@ const folderPickerVisible = ref(false);
           </t-button>
         </div>
         <div class="batch-bar-actions">
-          <t-tooltip v-if="canDownload" :content="t('knowledgeBase.batchDownloadHint')">
+          <t-tooltip v-if="canDownload" :content="'选择下载原件或 Agent 离线资料包'">
             <span class="batch-download-trigger">
               <t-button theme="primary" size="small" :loading="downloadLoading"
-                :disabled="count === 0 || count > 200 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
+                :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
                 @click="emit('download')">
                 <template #icon><t-icon name="download" size="14px" /></template>
                 {{ t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload') }}

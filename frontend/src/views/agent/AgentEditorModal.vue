@@ -16,7 +16,6 @@
               </span>
             </t-tooltip>
           </div>
-          <p class="section-description">{{ $t('agent.editor.basicInfoDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -159,7 +158,6 @@
           <div class="prompts-panel__header">
             <div class="section-header section-header--compact">
               <h2>{{ $t('agent.editor.promptsConfig') }}</h2>
-              <p class="section-description">{{ $t('agent.editor.promptsConfigDesc') }}</p>
             </div>
 
             <nav v-if="promptNavItems.length > 1" class="prompts-outline"
@@ -536,6 +534,8 @@
 
             </div>
           </div>
+
+          <footer class="app-page-note"><p class="section-description">{{ $t('agent.editor.promptsConfigDesc') }}</p></footer>
         </div>
       </div>
 
@@ -543,7 +543,6 @@
       <div v-show="currentSection === 'model'" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.modelConfig') }}</h2>
-          <p class="section-description">{{ $t('agent.editor.modelConfigDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -724,7 +723,6 @@
       <div v-show="currentSection === 'multimodal'" class="section">
         <div class="section-header">
           <h2>{{ $t('agentEditor.imageUpload.sectionTitle') }}</h2>
-          <p class="section-description">{{ $t('agentEditor.imageUpload.sectionDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -860,6 +858,8 @@
           </div>
 
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agentEditor.imageUpload.sectionDesc') }}</p></footer>
       </div>
 
       <!-- 多轮对话。两种模式都保留本组：Agent 模式在这里说明历史按上下文窗口
@@ -868,7 +868,6 @@
       <div v-show="currentSection === 'conversation'" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.conversationSettings') }}</h2>
-          <p class="section-description">{{ conversationSectionDesc }}</p>
         </div>
 
         <div class="settings-group">
@@ -919,13 +918,14 @@
             </div>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ conversationSectionDesc }}</p></footer>
       </div>
 
       <!-- 对话问题推荐 -->
       <div v-show="currentSection === 'suggestions'" class="section">
         <div class="section-header">
           <h2>{{ $t('agentEditor.questionSuggestions.title') }}</h2>
-          <p class="section-description">{{ $t('agentEditor.questionSuggestions.description') }}</p>
         </div>
 
         <t-tabs v-model="suggestionTab" class="suggestion-tabs">
@@ -1102,13 +1102,14 @@
             </div>
           </template>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agentEditor.questionSuggestions.description') }}</p></footer>
       </div>
 
       <!-- 工具配置（仅 Agent 模式） -->
       <div v-show="currentSection === 'tools' && isAgentMode" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.toolsConfig') }}</h2>
-          <p class="section-description">{{ $t('agent.editor.toolsConfigDesc') }}</p>
         </div>
 
         <!-- 合并面板：能力状态 + 预设切换 -->
@@ -1231,13 +1232,14 @@
             </div>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agent.editor.toolsConfigDesc') }}</p></footer>
       </div>
 
       <!-- MCP 服务配置（仅 Agent 模式） -->
       <div v-show="currentSection === 'mcp' && isAgentMode" class="section">
         <div class="section-header">
           <h2>{{ $t('agentEditor.mcp.label') }}</h2>
-          <p class="section-description">{{ $t('agentEditor.mcp.desc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -1283,13 +1285,14 @@
             </div>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agentEditor.mcp.desc') }}</p></footer>
       </div>
 
       <!-- 技能：脚本跑在所选沙箱里，可用列表也来自这份配置 -->
       <div v-show="currentSection === 'skills' && isAgentMode" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.skillsConfig') }}</h2>
-          <p class="section-description">{{ hostOnly ? $t('agent.editor.hostSkillsConfigDesc') : $t('agent.editor.skillsConfigDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -1480,13 +1483,14 @@
             </div>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ hostOnly ? $t('agent.editor.hostSkillsConfigDesc') : $t('agent.editor.skillsConfigDesc') }}</p></footer>
       </div>
 
       <!-- 知识库配置 -->
       <div v-show="currentSection === 'knowledge'" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.knowledgeConfig') }}</h2>
-          <p class="section-description">{{ $t('agent.editor.knowledgeConfigDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -1579,13 +1583,14 @@
           </div>
 
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agent.editor.knowledgeConfigDesc') }}</p></footer>
       </div>
 
       <!-- 网络搜索配置 -->
       <div v-show="currentSection === 'websearch'" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.webSearchConfig') }}</h2>
-          <p class="section-description">{{ $t('agent.editor.webSearchConfigDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -1659,6 +1664,8 @@
             </div>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agent.editor.webSearchConfigDesc') }}</p></footer>
       </div>
 
       <!-- 检索策略（仅普通模式且有知识库能力时显示；Agent 模式的 search_knowledge
@@ -1666,7 +1673,6 @@
       <div v-show="currentSection === 'retrieval' && hasKnowledgeBase && !isAgentMode" class="section">
         <div class="section-header">
           <h2>{{ $t('agent.editor.retrievalStrategy') }}</h2>
-          <p class="section-description">{{ $t('agentEditor.desc.retrievalSection') }}</p>
         </div>
 
         <div class="settings-group">
@@ -1795,6 +1801,8 @@
             </div>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agentEditor.desc.retrievalSection') }}</p></footer>
       </div>
 
       <!-- 共享管理（仅编辑模式且非内置智能体） -->
@@ -6045,7 +6053,7 @@ const handleSave = async () => {
 }
 
 .tool-card-name {
-  font-size: 13.5px;
+  font-size: var(--app-text-base);
   font-weight: 500;
   color: var(--td-text-color-primary);
   line-height: 1.4;
@@ -6058,7 +6066,7 @@ const handleSave = async () => {
 
 .tool-card-badge {
   flex: 0 0 auto;
-  font-size: 10.5px;
+  font-size: var(--app-text-xs);
   line-height: 1;
   padding: 3px 6px;
   color: var(--td-warning-color);

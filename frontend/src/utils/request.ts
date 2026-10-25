@@ -1,5 +1,5 @@
 // src/utils/request.js
-import axios from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 import { generateRandomString, MAX_FILE_SIZE_MB, MAX_SKILL_BUNDLE_SIZE_MB } from "./index";
 import i18n from '@/i18n'
 import { getApiBaseUrl } from './api-base';
@@ -234,9 +234,10 @@ export function get<T = any>(url: string, config?: any): Promise<WithStatus<T>> 
   return instance.get<T>(url, config) as unknown as Promise<WithStatus<T>>;
 }
 
-export async function getDown(url: string): Promise<Blob> {
+export async function getDown(url: string, config: AxiosRequestConfig = {}): Promise<Blob> {
   const res = await instance.get<Blob>(url, {
     responseType: "blob",
+    ...config,
   }) as unknown as Blob;
   return res
 }

@@ -22,8 +22,9 @@ type researchDocumentExporter interface {
 }
 
 type researchExportPayload struct {
-	ID     string       `json:"id"`
-	Caller types.Caller `json:"caller"`
+	APIKeyID uint64       `json:"api_key_id,omitempty"`
+	ID       string       `json:"id"`
+	Caller   types.Caller `json:"caller"`
 }
 
 var researchExportGate = make(chan struct{}, 1)
@@ -171,6 +172,21 @@ func (s *ResearchDraftService) HandleResearchExport(ctx context.Context, task *a
 			} else {
 				payload.Caller.Role = member.Role
 				ctx = types.WithCaller(ctx, payload.Caller)
+			}
+		}
+	}
+	// Queued file exports re-read machine credentials, so revocation and
+	// narrowed capabilities take effect before any original is read.
+	if payload.APIKeyID != 0 {
+		var key types.TenantAPIKey
+		if e := s.db.WithContext(ctx).First(&key, payload.APIKeyID).Error; e != nil || key.RevokedAt != nil || (key.ExpiresAt != nil && !key.ExpiresAt.After(time.Now())) || key.TenantIDValue() != payload.Caller.TenantID {
+			err = access.ErrForbidden
+		} else {
+			scope := types.TenantAPIKeyScope{KeyID: key.ID, ScopeType: key.ScopeType, FullAccess: key.FullAccess, Capabilities: key.Capabilities, KnowledgeBaseIDs: key.KnowledgeBaseIDs}
+			if !scope.HasCapability(types.APIKeyCapabilityRetrieve) || !scope.AllowsKnowledgeBase(export.KnowledgeBaseID) {
+				err = access.ErrForbidden
+			} else {
+				ctx = types.WithTenantAPIKeyScope(ctx, scope)
 			}
 		}
 	}

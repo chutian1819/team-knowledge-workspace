@@ -45,6 +45,9 @@ func (p *PluginFilterTopK) OnEvent(ctx context.Context,
 			// Results the rerank stage kept outside its top-k (pictorial
 			// images a text reranker could not judge) ride along.
 			filtered := searchutil.TopKKeepingKept(searchResult, topK)
+			if len(chatManage.EvidenceChunkIDs) > 0 {
+				filtered = selectEvidenceCoverage(searchResult, len(filtered), chatManage.EvidenceChunkIDs)
+			}
 			pipelineInfo(ctx, "FilterTopK", "filter", map[string]interface{}{
 				"before": len(searchResult),
 				"after":  len(filtered),

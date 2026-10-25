@@ -46,6 +46,8 @@ type ImageAttachment struct {
 
 // CreateKnowledgeQARequest defines the request structure for knowledge QA
 type CreateKnowledgeQARequest struct {
+	WritingRuleIDs    []string `json:"writing_rule_ids"`
+	WritingTemplateID string   `json:"writing_template_id"`
 	// Query text; may be empty only when an image or file is attached
 	Query string `json:"query"`
 	// Selected knowledge base ID for this request

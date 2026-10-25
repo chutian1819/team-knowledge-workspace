@@ -185,7 +185,6 @@ onBeforeUnmount(stopPolling)
   <div class="ds-settings">
     <div class="section-header">
       <h2>{{ t('datasource.title') }}</h2>
-      <p class="section-description">{{ t('datasource.description') }}</p>
     </div>
 
     <t-loading :loading="loading" size="small" class="ds-list-loading">
@@ -336,6 +335,8 @@ onBeforeUnmount(stopPolling)
       :data-source-id="logsDsId"
       :data-source-name="logsDsName"
     />
+
+    <footer class="app-page-note"><p class="section-description">{{ t('datasource.description') }}</p></footer>
   </div>
 </template>
 

@@ -4,7 +4,10 @@
       <div v-if="tab === 'im'" class="section">
         <div class="section-header">
           <h2>{{ $t('agentEditor.im.title') }}</h2>
-          <p class="section-description">
+        </div>
+        <IMChannelPanel v-model:filter-agent-id="filterAgentId" />
+
+        <footer class="app-page-note"><p class="section-description">
             {{ $t('agentEditor.im.description') }}
             <a
               :href="docsUrl('imIntegration')"
@@ -15,33 +18,34 @@
               {{ $t('agentEditor.im.docLink') }}
               <t-icon name="link" class="link-icon" />
             </a>
-          </p>
-        </div>
-        <IMChannelPanel v-model:filter-agent-id="filterAgentId" />
+          </p></footer>
       </div>
 
       <div v-if="tab === 'embed'" class="section">
         <div class="section-header">
           <h2>{{ $t('agentEditor.embed.title') }}</h2>
-          <p class="section-description">{{ $t('agentEditor.embed.description') }}</p>
         </div>
         <AgentEmbedChannelPanel v-model:filter-agent-id="filterAgentId" />
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('agentEditor.embed.description') }}</p></footer>
       </div>
 
       <div v-if="tab === 'api'" class="section">
         <div class="section-header">
           <h2>{{ $t('integrations.api.title') }}</h2>
-          <p class="section-description">{{ $t('integrations.api.subtitle') }}</p>
         </div>
         <ApiIntegrationSettings />
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('integrations.api.subtitle') }}</p></footer>
       </div>
 
       <div v-if="tab === 'mcpserver'" class="section">
         <div class="section-header">
           <h2>{{ $t('integrations.mcpserver.title') }}</h2>
-          <p class="section-description">{{ $t('integrations.mcpserver.subtitle') }}</p>
         </div>
         <McpServerIntegrationSettings />
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('integrations.mcpserver.subtitle') }}</p></footer>
       </div>
 
       <ChromeExtensionLanding v-if="tab === 'chrome'" />

@@ -57,6 +57,9 @@ func filterHistoryResults(
 
 	var filtered []*types.SearchResult
 	for _, r := range raw {
+		if !historyReferenceInScope(chatManage, r) {
+			continue
+		}
 		if _, exists := existingIDs[r.ID]; exists {
 			continue
 		}
@@ -89,4 +92,27 @@ func filterHistoryResults(
 		}
 	}
 	return filtered
+}
+
+func historyReferenceInScope(cm *types.ChatManage, r *types.SearchResult) bool {
+	if r == nil {
+		return false
+	}
+	if len(cm.SearchTargets) == 0 {
+		return !cm.ExclusiveDocumentScope
+	}
+	for _, t := range cm.SearchTargets {
+		if t == nil || r.KnowledgeBaseID != t.KnowledgeBaseID {
+			continue
+		}
+		if t.Type == types.SearchTargetTypeKnowledge && !containsEvidenceID(t.KnowledgeIDs, r.KnowledgeID) {
+			continue
+		}
+		// Tag membership has to be re-established by the current search.
+		if len(t.TagIDs) > 0 || len(t.ScopeTagIDs) > 0 {
+			continue
+		}
+		return true
+	}
+	return false
 }

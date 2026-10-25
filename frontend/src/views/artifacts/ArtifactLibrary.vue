@@ -6,7 +6,6 @@
           <ResourceIcon type="artifact" :size="24" />
           {{ $t('artifactLibrary.title') }}
         </h2>
-        <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('artifactLibrary.subtitle') }}</p>
       </div>
     </div>
 

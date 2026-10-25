@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -411,7 +412,10 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 	}
 	var keys []string
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var removed []string
+		var removed []struct {
+			DedupKey string
+			Payload  []byte
+		}
 		if err := tx.Raw(
 			`DELETE FROM task_pending_ops
 			WHERE task_type = ? AND scope = ? AND scope_id = ? AND op = ?
@@ -420,14 +424,28 @@ func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 					SELECT dedup_key FROM task_pending_ops
 					WHERE task_type = ? AND scope = ? AND scope_id = ? AND claimed_at >= ?
 				)
-			RETURNING dedup_key`,
+			RETURNING dedup_key, payload`,
 			taskType, scope, scopeID, op, staleBefore,
 			taskType, scope, scopeID, staleBefore,
 		).Scan(&removed).Error; err != nil {
 			return err
 		}
 		seen := make(map[string]struct{}, len(removed))
-		for _, key := range removed {
+		for _, row := range removed {
+			var ownership struct {
+				Standalone bool `json:"standalone"`
+			}
+			if len(row.Payload) > 0 {
+				if err := json.Unmarshal(row.Payload, &ownership); err != nil {
+					return fmt.Errorf("read slot ownership for %s: %w", row.DedupKey, err)
+				}
+			}
+			// A standalone backfill never seeded a slot. An ordinary op for
+			// the same document, if also removed, still releases once below.
+			if ownership.Standalone {
+				continue
+			}
+			key := row.DedupKey
 			if _, ok := seen[key]; ok || key == "" {
 				continue
 			}

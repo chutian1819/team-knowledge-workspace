@@ -59,7 +59,7 @@
                       <t-option value="viewer" :label="$t('organization.share.permissionReadonly')" />
                       <t-option value="editor" :label="$t('organization.share.permissionEditable')" />
                     </t-select>
-                    <p class="member-form-hint">{{ $t('organization.share.permissionTip') }}</p>
+                    <p class="member-form-hint">{{ $t('organization.share.permissionTip') }}</p><t-checkbox v-model="selectedAllowDownload" :disabled="submitting">允许成员下载原件及 Agent 离线资料包</t-checkbox>
                   </div>
                 </div>
                 <div class="invite-popup-footer">
@@ -102,6 +102,9 @@
                 {{ $t('organization.share.sharedFrom') }} {{ row.shared_by_username }}
               </span>
             </div>
+          </template>
+          <template #download="{ row }">
+            <t-switch :value="row.allow_download === true" :disabled="!canShare || pendingShares.has(row.id)" aria-label="允许成员下载原件及离线资料包" @change="(value: boolean) => handleUpdateDownload(row, value)" />
           </template>
           <template #permission="{ row }">
             <div class="share-permission-cell">
@@ -185,6 +188,7 @@ const addPopupVisible = ref(false)
 const searchQuery = ref('')
 const selectedOrgId = ref('')
 const selectedPermission = ref<'viewer' | 'editor'>('viewer')
+const selectedAllowDownload = ref(false)
 const shares = ref<(KnowledgeBaseShare & { organization_name?: string })[]>([])
 
 const availableOrganizations = computed(() => {
@@ -213,6 +217,7 @@ const shareColumns = computed(() => {
   const cols = [
     { colKey: 'space', title: t('organization.share.columns.space'), ellipsis: true, minWidth: 180 },
     { colKey: 'permission', title: t('organization.share.columns.permission'), width: 132 },
+    { colKey: 'download', title: '允许下载', width: 120 },
     { colKey: 'created_at', title: t('organization.share.columns.sharedAt'), width: 154 },
   ]
   if (props.canShare) {
@@ -278,13 +283,15 @@ async function handleShare() {
   try {
     const result = await orgStore.shareKnowledgeBase(kbId, {
       organization_id: selectedOrgId.value,
-      permission: selectedPermission.value
+      permission: selectedPermission.value,
+      allow_download: selectedAllowDownload.value
     })
     if (kbId !== props.kbId) return
     if (result.success) {
       MessagePlugin.success(t('organization.share.shareSuccess'))
       selectedOrgId.value = ''
       selectedPermission.value = 'viewer'
+      selectedAllowDownload.value = false
       addPopupVisible.value = false
       await loadShares()
     } else {
@@ -322,6 +329,19 @@ async function handleUpdatePermission(share: KnowledgeBaseShare, newPermission: 
   }
 }
 
+async function handleUpdateDownload(share: KnowledgeBaseShare, value: boolean) {
+  if (pendingShares.value.has(share.id) || !props.canShare) return
+  const kbId = props.kbId
+  pendingShares.value.add(share.id)
+  try {
+    const result = await orgStore.changeKnowledgeBaseSharePermission(kbId, share.id, { permission: share.permission, allow_download: value })
+    if (kbId !== props.kbId) return
+    if (result.success) { MessagePlugin.success('下载权限已更新'); await loadShares() }
+    else MessagePlugin.error(result.message || '下载权限更新失败')
+  } catch (err) { MessagePlugin.error(err instanceof Error ? err.message : '下载权限更新失败') }
+  finally { pendingShares.value.delete(share.id) }
+}
+
 async function handleUnshare(share: KnowledgeBaseShare) {
   if (pendingShares.value.has(share.id) || !props.canShare) return
   const kbId = props.kbId
@@ -355,6 +375,7 @@ watch(() => props.kbId, async (newKbId) => {
   searchQuery.value = ''
   selectedOrgId.value = ''
   selectedPermission.value = 'viewer'
+      selectedAllowDownload.value = false
   addPopupVisible.value = false
   if (newKbId) {
     await Promise.all([loadOrganizations(), loadShares()])

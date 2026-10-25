@@ -230,6 +230,8 @@ watch(
 );
 
 onMounted(() => {
+    settingsStore.selectedWritingRuleIds = [];
+    settingsStore.writingTemplateId = "";
     fetchSuggestedQuestions();
 });
 

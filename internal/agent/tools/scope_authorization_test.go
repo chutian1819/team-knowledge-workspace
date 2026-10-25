@@ -207,8 +207,8 @@ func TestPagePassesWikiScope_TagScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pagePassesWikiScope() error = %v", err)
 	}
-	if !passes {
-		t.Fatalf("page should pass when one source document has the mentioned tag")
+	if passes {
+		t.Fatalf("one tagged source must not authorize a page containing other sources")
 	}
 
 	passes, err = pagePassesWikiScope(

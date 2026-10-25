@@ -8,7 +8,6 @@
           <button type="button" class="section-header__help" :aria-label="skillText('helpTooltip')"><t-icon name="help-circle" /></button>
         </t-popup>
       </div>
-      <p class="section-description">{{ skillText('description') }}</p>
     </div>
 
     <!-- Lite has no sandbox settings page, so its script kill switch is cleared here. -->
@@ -385,6 +384,8 @@
 
     <SkillFilesDrawer v-model:visible="filesDrawerVisible" :catalog-id="filesCatalogId"
       :skill-name="filesCatalogName" />
+
+    <footer class="app-page-note"><p class="section-description">{{ skillText('description') }}</p></footer>
   </div>
 </template>
 

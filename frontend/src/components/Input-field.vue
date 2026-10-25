@@ -17,6 +17,7 @@ import type { SteerQueueItem } from '@/api/chat/steer';
 import { chatSubmitShortcut } from '@/utils/chatSubmitShortcut';
 import { useOrganizationStore } from '@/stores/organization';
 import KnowledgeBaseSelector from './KnowledgeBaseSelector.vue';
+import WritingChatControl from './WritingChatControl.vue';
 import MentionSelector from './MentionSelector.vue';
 import AgentSelector from './AgentSelector.vue';
 import { getCaretCoordinates } from '@/utils/caret';
@@ -2991,6 +2992,8 @@ defineExpose({
               </svg>
             </button>
           </t-tooltip>
+
+          <WritingChatControl v-if="!embeddedMode" :disabled="composerLocked || sendPending || isReplying" />
 
           <!-- 模型显示 -->
           <t-tooltip :content="isModelLockedByAgent ? $t('input.modelLockedByAgent') : ''"

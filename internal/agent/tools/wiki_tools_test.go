@@ -68,7 +68,22 @@ func newTestWikiPage(kbID, slug string) *types.WikiPage {
 		Title:           slug,
 		PageType:        types.WikiPageTypeConcept,
 		Content:         "content for " + slug,
+		Status:          types.WikiPageStatusPublished,
+		SourceRefs:      types.StringArray{kbID + "-source"},
+		PageMetadata:    types.WithWikiSourceFingerprints(nil, map[string]string{kbID + "-source": "fixture-fingerprint"}),
 	}
+}
+
+func (f *fakeWikiPageService) WikiSourceFingerprint(context.Context, uint64, string, string, string) (string, error) {
+	return "fixture-fingerprint", nil
+}
+
+func testWikiKnowledgeService() *mapKnowledgeService {
+	return &mapKnowledgeService{docs: map[string]*types.Knowledge{
+		"kb-1-source": {ID: "kb-1-source", KnowledgeBaseID: "kb-1", ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled"},
+		"kb-2-source": {ID: "kb-2-source", KnowledgeBaseID: "kb-2", ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled"},
+		"doc-wanted":  {ID: "doc-wanted", KnowledgeBaseID: "kb-1", ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled"},
+	}}
 }
 
 func TestTruncateForSummary(t *testing.T) {
@@ -184,7 +199,7 @@ func TestWikiReadPageRoutesEachSlugIndependently(t *testing.T) {
 	routes.remember(pageA.Slug, "kb-1")
 	routes.remember(pageB.Slug, "kb-2")
 	tool := NewWikiReadPageTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), routes,
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), routes,
 	)
 
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{"slugs":["concept/a","concept/b"]}`))
@@ -210,7 +225,7 @@ func TestWikiReadPageFallsBackWhenCachedRouteIsStale(t *testing.T) {
 	routes := NewWikiRouteResolver()
 	routes.remember(page.Slug, "kb-1")
 	tool := NewWikiReadPageTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), routes,
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), routes,
 	)
 
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{"slugs":["concept/target"]}`))
@@ -232,7 +247,7 @@ func TestWikiReadPageDoesNotLetLegacyKBArgumentPinAllSlugs(t *testing.T) {
 		wikiPageKey("kb-2", page.Slug): page,
 	}}
 	tool := NewWikiReadPageTool(
-		service, nil,
+		service, testWikiKnowledgeService(),
 		NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), NewWikiRouteResolver(),
 	)
 
@@ -263,8 +278,8 @@ func TestWikiSearchSharesRoutesWithWikiReadPage(t *testing.T) {
 	}
 	scopes := NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"})
 	routes := NewWikiRouteResolver()
-	searchTool := NewWikiSearchTool(service, nil, scopes, routes)
-	readTool := NewWikiReadPageTool(service, nil, scopes, routes)
+	searchTool := NewWikiSearchTool(service, testWikiKnowledgeService(), scopes, routes)
+	readTool := NewWikiReadPageTool(service, testWikiKnowledgeService(), scopes, routes)
 
 	searchResult, err := searchTool.Execute(context.Background(), json.RawMessage(`{"query":"target"}`))
 	if err != nil || searchResult == nil || !searchResult.Success {
@@ -294,7 +309,7 @@ func TestWikiReadPageCachedRouteCannotHideDuplicateSlug(t *testing.T) {
 	routes := NewWikiRouteResolver()
 	routes.remember(slug, "kb-1")
 	tool := NewWikiReadPageTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), routes,
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), routes,
 	)
 
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{"slugs":["concept/shared"]}`))
@@ -316,7 +331,7 @@ func TestWikiReadPageReturnsSameSlugFromAllScopesOnCacheMiss(t *testing.T) {
 		wikiPageKey("kb-2", slug): pageB,
 	}}
 	tool := NewWikiReadPageTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), NewWikiRouteResolver(),
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), NewWikiRouteResolver(),
 	)
 
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{"slugs":["concept/shared"]}`))
@@ -332,7 +347,7 @@ func TestWikiReadPageReturnsSameSlugFromAllScopesOnCacheMiss(t *testing.T) {
 func TestWikiSearchRejectsKnowledgeBaseOutsideScope(t *testing.T) {
 	service := &fakeWikiPageService{}
 	tool := NewWikiSearchTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver(),
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver(),
 	)
 
 	result, err := tool.Execute(
@@ -354,7 +369,7 @@ func TestWikiReadPageSurfacesBackendFailureInsteadOfNotFound(t *testing.T) {
 		wikiPageKey("kb-1", "concept/a"): errors.New("database unavailable"),
 	}}
 	tool := NewWikiReadPageTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver(),
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver(),
 	)
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{"slugs":["concept/a"]}`))
 	if err != nil || result == nil || result.Success || !strings.Contains(result.Error, "database unavailable") {
@@ -370,7 +385,7 @@ func TestWikiSearchFailsWhenEveryAllowedBackendLookupFails(t *testing.T) {
 		"kb-1": errors.New("search backend unavailable"),
 	}}
 	tool := NewWikiSearchTool(
-		service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver(),
+		service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver(),
 	)
 	result, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"target"}`))
 	if err != nil || result == nil || result.Success || !strings.Contains(result.Error, "search backend unavailable") {
@@ -464,7 +479,7 @@ func TestWikiSearchKeepsRegexDefaultWithLiteralFallback(t *testing.T) {
 		searchResults: map[string][]*types.WikiPage{"kb-1": {page}},
 	}
 	service.searchQueries = map[string][]string{}
-	tool := NewWikiSearchTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
+	tool := NewWikiSearchTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
 
 	for _, raw := range []string{
 		`{"query":"stardust|skyvault"}`,       // default: regex kept as-is
@@ -491,7 +506,7 @@ func TestWikiSearchKeepsRegexDefaultWithLiteralFallback(t *testing.T) {
 func TestWikiSearchAcceptsLegacyArrayAndSingleKBArguments(t *testing.T) {
 	page := newTestWikiPage("kb-2", "concept/legacy")
 	service := &fakeWikiPageService{searchResults: map[string][]*types.WikiPage{"kb-2": {page}}}
-	tool := NewWikiSearchTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), NewWikiRouteResolver())
+	tool := NewWikiSearchTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1", "kb-2"}), NewWikiRouteResolver())
 
 	res, err := tool.Execute(context.Background(), json.RawMessage(`{"queries":["legacy"],"knowledge_base_id":"kb-2"}`))
 	if err != nil || res == nil || !res.Success {

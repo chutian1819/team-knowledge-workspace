@@ -163,7 +163,6 @@
                     <div class="section-content">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('uploadConfirm.tabTags') }}</h2>
-                        <p class="section-desc">{{ t('uploadConfirm.tagsDescription') }}</p>
                       </div>
                       <div class="settings-group">
                         <div class="setting-row setting-row-vertical">
@@ -189,6 +188,8 @@
                           </div>
                         </div>
                       </div>
+
+                      <footer class="app-page-note"><p class="section-desc">{{ t('uploadConfirm.tagsDescription') }}</p></footer>
                     </div>
                   </div>
 
@@ -217,7 +218,6 @@
                     <div class="section-content">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('knowledgeEditor.chunking.title') }}</h2>
-                        <p class="section-desc">{{ t('knowledgeEditor.chunking.description') }}</p>
                       </div>
                       <div class="settings-group">
                         <div class="setting-row">
@@ -349,6 +349,8 @@
                           </div>
                         </div>
                       </div>
+
+                      <footer class="app-page-note"><p class="section-desc">{{ t('knowledgeEditor.chunking.description') }}</p></footer>
                     </div>
                   </div>
 
@@ -356,7 +358,6 @@
                     <div class="kb-settings-block">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('knowledgeEditor.multimodal.title') }}</h2>
-                        <p class="section-desc">{{ t('knowledgeEditor.multimodal.description') }}</p>
                       </div>
                       <div v-if="issueSectionKeys.has('multimodal')" class="section-notice">
                         <t-icon name="info-circle-filled" />
@@ -520,6 +521,8 @@
                           </div>
                         </template>
                       </div>
+
+                      <footer class="app-page-note"><p class="section-desc">{{ t('knowledgeEditor.multimodal.description') }}</p></footer>
                     </div>
                   </div>
 
@@ -527,7 +530,6 @@
                     <div class="kb-settings-block">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('knowledgeEditor.asr.title') }}</h2>
-                        <p class="section-desc">{{ t('knowledgeEditor.asr.description') }}</p>
                       </div>
                       <div v-if="issueSectionKeys.has('asr')" class="section-notice">
                         <t-icon name="info-circle-filled" />
@@ -575,6 +577,8 @@
                           </div>
                         </div>
                       </div>
+
+                      <footer class="app-page-note"><p class="section-desc">{{ t('knowledgeEditor.asr.description') }}</p></footer>
                     </div>
                   </div>
 
@@ -582,7 +586,6 @@
                     <div class="kb-settings-block">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('uploadConfirm.documentSummary') }}</h2>
-                        <p class="section-desc">{{ t('uploadConfirm.documentSummaryDescription') }}</p>
                       </div>
                       <div class="settings-group">
                         <div class="setting-row">
@@ -595,6 +598,8 @@
                           </div>
                         </div>
                       </div>
+
+                      <footer class="app-page-note"><p class="section-desc">{{ t('uploadConfirm.documentSummaryDescription') }}</p></footer>
                     </div>
                   </div>
 
@@ -602,7 +607,6 @@
                     <div class="kb-settings-block">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('knowledgeEditor.advanced.questionGeneration.label') }}</h2>
-                        <p class="section-desc">{{ t('knowledgeEditor.advanced.questionGeneration.description') }}</p>
                       </div>
                       <div class="settings-group">
                         <div class="setting-row">
@@ -638,6 +642,8 @@
                           </div>
                         </div>
                       </div>
+
+                      <footer class="app-page-note"><p class="section-desc">{{ t('knowledgeEditor.advanced.questionGeneration.description') }}</p></footer>
                     </div>
                   </div>
 

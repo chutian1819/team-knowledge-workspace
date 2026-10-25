@@ -91,11 +91,11 @@ func (c *AuthConfig) IsInviteOnly() bool {
 
 判定分两层，理解这一点才能解释「改了 env 没生效」：
 
-**启动时**（`applyAuthAndTenantDefaults()`）合成 `cfg.Auth.RegistrationMode`：`DISABLE_REGISTRATION=true` 会直接把它改写成 `invite_only`，**盖过 YAML** 里的值。之所以让 env 盖 YAML，是为了让「接口拒绝注册」和「前端隐藏注册入口」（前端读 `/auth/config`）两道闸门一致，否则会出现按钮还在、点了报 403。
+**启动时**（`applyAuthAndTenantDefaults()`）合成 `cfg.Auth.RegistrationMode`：`WEKNORA_AUTH_REGISTRATION_MODE` 可显式选择三种模式并覆盖 YAML；`DISABLE_REGISTRATION=true` 再把它强制改写成 `invite_only`，作为更严格的环境层保护。之所以让 env 盖 YAML，是为了让「接口拒绝注册」和「前端隐藏注册入口」（前端读 `/auth/config`）两道闸门一致，否则会出现按钮还在、点了报 403。
 
-**每次请求时**（`resolveRegistrationMode()`）只比较两个来源：数据库 `system_settings` 的 `auth.registration_mode` 行 > 上面合成的 cfg 值 > 硬编码兜底 `self_serve`。`DISABLE_REGISTRATION` **不会**被逐请求重新读取。
+**每次请求时**（`resolveRegistrationMode()`）只比较两个来源：数据库 `system_settings` 的 `auth.registration_mode` 行 > 上面合成的 cfg 值 > 硬编码兜底 `self_serve`。两个环境变量都**不会**被逐请求重新读取。
 
-后果是：系统管理员在界面上把 `auth.registration_mode` 设成 `self_serve` 后，即使部署里仍写着 `DISABLE_REGISTRATION=true`，公开注册也是开着的。要彻底关掉，得把数据库里那一行重置（`DELETE /system/admin/settings/auth.registration_mode`）。
+后果是：系统管理员在界面上把 `auth.registration_mode` 设成 `self_serve` 后，即使部署里仍写着 `WEKNORA_AUTH_REGISTRATION_MODE=invite_register` 或 `DISABLE_REGISTRATION=true`，公开注册也是开着的。要由启动配置重新接管，得把数据库里那一行重置（`DELETE /system/admin/settings/auth.registration_mode`）。
 
 注册模式有三个档位，可在全局设置中即时切换：
 

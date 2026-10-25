@@ -33,28 +33,7 @@
         <h2>{{ t('system.globalSettings.title') }}</h2>
         <div id="system-users-actions" />
       </div>
-      <div class="section-description">
-        <p>{{ activeSectionDescription }}</p>
-        <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '420px' }">
-          <button type="button" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
-            <t-icon name="info-circle" size="16px" />
-          </button>
-          <template #content>
-            <div class="hint-popover">
-              <p class="hint-popover__scope">{{ t('system.globalSettings.description') }}</p>
-              <p class="hint-popover__title">{{ t('system.globalSettings.priorityHint.disclosure') }}</p>
-              <ul class="hint-popover__list">
-                <li>{{ t('system.globalSettings.priorityHint.tier1') }}</li>
-                <li>{{ t('system.globalSettings.priorityHint.tier2') }}</li>
-                <li>{{ t('system.globalSettings.priorityHint.tier3') }}</li>
-              </ul>
-            </div>
-          </template>
-        </t-popup>
-        <span v-if="activeSettingsSection === 'runtime'" class="section-description__note">
-          {{ t('system.globalSettings.sections.runtime.restartHint') }}
-        </span>
-      </div>
+
     </div>
 
     <div v-if="loading && settings.length === 0" class="loading-state">
@@ -237,6 +216,29 @@
       </section>
       <div class="sr-only" role="status" aria-live="polite">{{ saveAnnouncement }}</div>
     </template>
+
+    <footer class="app-page-note"><div class="section-description">
+        <p>{{ activeSectionDescription }}</p>
+        <t-popup placement="bottom-start" trigger="hover" :overlay-inner-style="{ maxWidth: '420px' }">
+          <button type="button" class="hint-trigger" :aria-label="t('system.globalSettings.priorityHint.disclosure')">
+            <t-icon name="info-circle" size="16px" />
+          </button>
+          <template #content>
+            <div class="hint-popover">
+              <p class="hint-popover__scope">{{ t('system.globalSettings.description') }}</p>
+              <p class="hint-popover__title">{{ t('system.globalSettings.priorityHint.disclosure') }}</p>
+              <ul class="hint-popover__list">
+                <li>{{ t('system.globalSettings.priorityHint.tier1') }}</li>
+                <li>{{ t('system.globalSettings.priorityHint.tier2') }}</li>
+                <li>{{ t('system.globalSettings.priorityHint.tier3') }}</li>
+              </ul>
+            </div>
+          </template>
+        </t-popup>
+        <span v-if="activeSettingsSection === 'runtime'" class="section-description__note">
+          {{ t('system.globalSettings.sections.runtime.restartHint') }}
+        </span>
+      </div></footer>
   </div>
 </template>
 

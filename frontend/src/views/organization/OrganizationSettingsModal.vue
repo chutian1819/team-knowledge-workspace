@@ -19,7 +19,6 @@
       <div v-show="currentSection === 'basic'" class="section">
         <div class="section-header">
           <h2>{{ $t('organization.editor.basicTitle') }}</h2>
-          <p class="section-description">{{ $t('organization.editor.basicDesc') }}</p>
         </div>
 
         <div class="settings-group">
@@ -200,7 +199,6 @@
       <div v-if="isCreateMode" v-show="currentSection === 'permissions'" class="section">
         <div class="section-header">
           <h2>{{ $t('organization.editor.permissionsTitle') }}</h2>
-          <p class="section-description">{{ $t('organization.editor.permissionsDesc') }}</p>
         </div>
 
         <div class="permission-comparison">
@@ -231,6 +229,8 @@
           <t-icon name="info-circle" />
           <span>{{ $t('organization.editor.ownerNote') }}</span>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('organization.editor.permissionsDesc') }}</p></footer>
       </div>
 
       <!-- 成员管理 -->
@@ -275,7 +275,6 @@
               </t-popup>
             </div>
           </div>
-          <p class="section-description">{{ $t('organization.settings.membersDesc') }}</p>
         </div>
 
         <div class="members-list-wrap">
@@ -443,7 +442,6 @@
       <div v-show="currentSection === 'joinRequests'" class="section">
         <div class="section-header">
           <h2>{{ $t('organization.settings.joinRequests') }}</h2>
-          <p class="section-description">{{ $t('organization.settings.joinRequestsDesc') }}</p>
         </div>
 
         <div class="members-list-wrap join-requests-wrap">
@@ -583,7 +581,6 @@
               </t-popup>
             </div>
           </div>
-          <p class="section-description">{{ $t('organization.settings.sharedDesc') }}</p>
         </div>
 
         <div class="shared-resources-wrap">
@@ -652,6 +649,8 @@
             </t-table>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('organization.settings.sharedDesc') }}</p></footer>
       </div>
 
       <!-- 共享智能体 -->
@@ -677,7 +676,6 @@
               </t-popup>
             </div>
           </div>
-          <p class="section-description">{{ $t('organization.settings.sharedAgentsDesc') }}</p>
         </div>
 
         <div class="shared-resources-wrap">
@@ -737,6 +735,8 @@
             </t-table>
           </div>
         </div>
+
+        <footer class="app-page-note"><p class="section-description">{{ $t('organization.settings.sharedAgentsDesc') }}</p></footer>
       </div>
 
     </div>

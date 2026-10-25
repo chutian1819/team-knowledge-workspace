@@ -4,7 +4,6 @@
       <div class="settings-heading"><h2>{{ $t('general.title') }}</h2>
         <span class="preference-save-state" role="status" aria-live="polite">{{ preferenceSaved ? $t('common.saveSuccess') : '' }}</span>
       </div>
-      <p class="section-description">{{ $t('general.description') }}</p>
     </div>
 
     <div class="settings-group">
@@ -53,64 +52,6 @@
         </div>
       </div>
 
-      <!-- 界面字体 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('font.uiFont') }}</label>
-          <p class="desc">{{ $t('font.uiFontDescription') }}</p>
-        </div>
-        <div class="setting-control setting-control--stacked">
-          <t-select
-            v-model="localSansFont"
-            :aria-label="$t('font.uiFont')"
-            class="preference-select"
-            :placeholder="$t('font.selectFont')"
-            @change="handleSansFontChange"
-          >
-            <t-option
-              v-for="opt in sansFontOptions"
-              :key="opt.value"
-              :value="opt.value"
-              :label="opt.label"
-            >
-              <span :style="{ fontFamily: opt.preview }">{{ opt.label }}</span>
-            </t-option>
-          </t-select>
-          <div class="font-preview" :style="{ fontFamily: currentSansStack }">
-            {{ $t('font.sansPreview') }}
-          </div>
-        </div>
-      </div>
-
-      <!-- 代码字体 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('font.monoFont') }}</label>
-          <p class="desc">{{ $t('font.monoFontDescription') }}</p>
-        </div>
-        <div class="setting-control setting-control--stacked">
-          <t-select
-            v-model="localMonoFont"
-            :aria-label="$t('font.monoFont')"
-            class="preference-select"
-            :placeholder="$t('font.selectFont')"
-            @change="handleMonoFontChange"
-          >
-            <t-option
-              v-for="opt in monoFontOptions"
-              :key="opt.value"
-              :value="opt.value"
-              :label="opt.label"
-            >
-              <span :style="{ fontFamily: opt.preview }">{{ opt.label }}</span>
-            </t-option>
-          </t-select>
-          <div class="font-preview font-preview--mono" :style="{ fontFamily: currentMonoStack }">
-            {{ $t('font.monoPreview') }}
-          </div>
-        </div>
-      </div>
-
       <!-- 字体大小 -->
       <div class="setting-row">
         <div class="setting-info">
@@ -153,35 +94,17 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '@/stores/settings'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme, type ThemeMode } from '@/composables/useTheme'
-import {
-  useFont,
-  SANS_STACKS,
-  MONO_STACKS,
-  visibleSansKeys,
-  visibleMonoKeys,
-  type FontKey,
-  type MonoFontKey,
-  type FontSizeKey,
-} from '@/composables/useFont'
+import { useFont, type FontSizeKey } from '@/composables/useFont'
 
 const { t, locale } = useI18n()
 const settingsStore = useSettingsStore()
 const authStore = useAuthStore()
 const { currentTheme, setTheme } = useTheme()
-const {
-  currentSans,
-  currentMono,
-  currentSize,
-  setSansFont,
-  setMonoFont,
-  setFontSize,
-} = useFont()
+const { currentSize, setFontSize } = useFont()
 
 // 本地状态
 const localLanguage = ref(locale.value)
 const localTheme = ref<ThemeMode>(currentTheme.value)
-const localSansFont = ref<FontKey>(currentSans.value)
-const localMonoFont = ref<MonoFontKey>(currentMono.value)
 const localFontSize = ref<FontSizeKey>(currentSize.value)
 
 const preferenceSaved = ref(false)
@@ -196,31 +119,7 @@ watch(locale, (val) => { localLanguage.value = val })
 
 // Keep the form in sync if preferences change externally (e.g. on user switch).
 watch(currentTheme, (val) => { localTheme.value = val })
-watch(currentSans, (val) => { localSansFont.value = val })
-watch(currentMono, (val) => { localMonoFont.value = val })
 watch(currentSize, (val) => { localFontSize.value = val })
-
-const sansFontOptions = computed<{ value: FontKey; label: string; preview: string }[]>(() =>
-  visibleSansKeys().map((key) => ({
-    value: key,
-    label: t(`font.sans.${key}`),
-    preview: SANS_STACKS[key],
-  })),
-)
-
-const monoFontOptions = computed<{ value: MonoFontKey; label: string; preview: string }[]>(() =>
-  visibleMonoKeys().map((key) => ({
-    value: key,
-    label: t(`font.mono.${key}`),
-    preview: MONO_STACKS[key],
-  })),
-)
-
-// Live preview stacks, driven by the local form refs so the preview row
-// updates immediately on selection — even before handleSansFontChange
-// commits the choice to the global store and writes the CSS variable.
-const currentSansStack = computed(() => SANS_STACKS[localSansFont.value] ?? SANS_STACKS.system)
-const currentMonoStack = computed(() => MONO_STACKS[localMonoFont.value] ?? MONO_STACKS.system)
 
 // 自动检查更新状态
 const isAutoCheckUpdateEnabled = computed({
@@ -263,23 +162,6 @@ const handleThemeChange = (val: ThemeMode) => {
     // Setter rejected the value (validation guard); roll the form back to
     // the canonical state so the UI doesn't drift.
     localTheme.value = currentTheme.value
-    return
-  }
-  showSavedState()
-}
-
-// 处理字体变化
-const handleSansFontChange = (val: FontKey) => {
-  if (!setSansFont(val)) {
-    localSansFont.value = currentSans.value
-    return
-  }
-  showSavedState()
-}
-
-const handleMonoFontChange = (val: MonoFontKey) => {
-  if (!setMonoFont(val)) {
-    localMonoFont.value = currentMono.value
     return
   }
   showSavedState()

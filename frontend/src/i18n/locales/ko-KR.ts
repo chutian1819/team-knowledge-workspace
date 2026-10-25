@@ -1810,7 +1810,10 @@ export default {
     citation: {
       notFound: '콘텐츠를 찾을 수 없습니다',
       loadFailed: '로드 실패',
-      noKbForWiki: '연결된 지식베이스를 식별할 수 없어 Wiki를 열 수 없습니다'
+      wikiDerivedContent: 'Wiki 정리 내용',
+      wikiOpenPage: 'Wiki 열기',
+      wikiSourcesUnavailable: '일부 출처가 삭제되었거나 접근할 수 없습니다.',
+      noKbForWiki: '연결된 지식 베이스를 하나로 식별할 수 없습니다. 해당 지식 베이스에서 Wiki를 여세요.'
     },
     tools: {
       searchKnowledge: '지식베이스 검색',
@@ -2917,6 +2920,19 @@ export default {
     pinned: '고정됨'
   },
   platform: {
+    writingJourney: {
+          "headline": "수정 경험을 팀이 재사용할 수 있는 지식으로.",
+          "description": "지속적인 글쓰기에서 배우고, 검토한 방법을 새 작업에 적용한 뒤 민감 정보를 제거하여 팀과 공유하세요.",
+          "learnTitle": "수정 과정에서 학습",
+          "learnDescription": "요청과 버전 차이를 기록하여 재사용할 방법을 제안합니다.",
+          "reviewTitle": "작성 경험 축적",
+          "reviewDescription": "제안을 검토하고 승인하여 경험 라이브러리에 저장합니다.",
+          "reuseTitle": "새 작업에서 재사용",
+          "reuseDescription": "새 대화와 문서에서 필요한 경험을 선택합니다.",
+          "shareTitle": "검토한 방법 공유",
+          "shareDescription": "민감 정보를 제거한 방법만 공유하며 원고와 수정 이력은 포함하지 않습니다.",
+          "demo": "전체 데모 보기"
+    },
     subtitle: '대규모 언어 모델 기반 엔터프라이즈 지식 프레임워크',
     description: 'RAG 검색, 에이전트 추론, Wiki 지식베이스로 문서를 진정으로 이해하고 활용합니다',
     rag: 'RAG 강화 생성',
@@ -7780,8 +7796,8 @@ export default {
         desc: '지식 베이스 내용을 기반으로 질문하고 출처가 포함된 정확한 답변을 받아보세요. 여기를 클릭해 새 대화를 시작하세요.'
       },
       knowledge: {
-        title: '지식 베이스 만들기',
-        desc: '모든 것의 시작점입니다. 문서, 웹페이지, FAQ를 업로드하면 WeKnora가 자동으로 분석하고 색인합니다. 여기를 클릭해 지식 베이스로 이동하세요.'
+        title: '자료 수집 및 관리',
+        desc: '내 자료에 파일, 링크와 메모를 저장하고 팀 프로젝트에서 공유 자료를 확인하세요.'
       },
       welcome: {
         title: 'WeKnora에 오신 것을 환영합니다',

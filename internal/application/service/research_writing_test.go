@@ -15,7 +15,7 @@ import (
 
 func researchWritingHarness(t *testing.T) (context.Context, *ResearchDraftService) {
 	ctx, s := researchDraftHarness(t)
-	require.NoError(t, s.db.AutoMigrate(&types.ResearchWritingRule{}, &types.ResearchWritingFeedback{}))
+	require.NoError(t, s.db.AutoMigrate(&types.ResearchWritingRule{}, &types.ResearchWritingFeedback{}, &types.ResearchWritingPackage{}, &types.Organization{}, &types.OrganizationTenantMember{}, &types.Tenant{}))
 	return ctx, s
 }
 
@@ -106,7 +106,7 @@ func TestResearchWritingNativePromptSnapshotAndForgery(t *testing.T) {
 	require.Contains(t, model.messages[1].Content, "本轮保留背景顺序")
 	var snapshots []types.ResearchWritingRuleSnapshot
 	require.NoError(t, json.Unmarshal(proposal.WritingRules, &snapshots))
-	require.Equal(t, []types.ResearchWritingRuleSnapshot{{ID: rule.ID, Version: 2, Name: rule.Name, Instruction: rule.Instruction}}, snapshots)
+	require.Equal(t, []types.ResearchWritingRuleSnapshot{{KnowledgeBaseID: "research-kb", ID: rule.ID, Version: 2, Name: rule.Name, Instruction: rule.Instruction}}, snapshots)
 	fake := "manually supplied"
 	_, err = s.Propose(ctx, "research-kb", page.ID, ResearchProposeRequest{BaseVersion: 1, Content: &fake, WritingRuleIDs: []string{rule.ID}})
 	require.ErrorIs(t, err, ErrResearchInput)

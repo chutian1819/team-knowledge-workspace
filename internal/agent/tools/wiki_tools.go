@@ -102,10 +102,10 @@ func renderIndexOverviewForAgent(resp *types.WikiIndexResponse) string {
 //   - KnowledgeBaseID: the wiki KB to search.
 //   - KnowledgeIDs: OPTIONAL whitelist of source knowledge (document) IDs.
 //     When non-empty, a wiki page is only surfaced if its SourceRefs
-//     intersect this set. Used to honour user-level @mentions that pin the
-//     search to specific documents inside a KB.
+//     are all within this set (or the selected tags). This honours @mentions
+//     that pin the search to specific documents inside a KB.
 //   - TagIDs: OPTIONAL whitelist of document tags. When non-empty, a wiki page
-//     is only surfaced if at least one of its SourceRefs belongs to any tag.
+//     is only surfaced if every source belongs to a selected tag or document.
 type WikiScope struct {
 	KnowledgeBaseID string
 	KnowledgeIDs    []string
@@ -245,22 +245,6 @@ func registerLinkedSlugs(foundKBs map[string][]string, page *types.WikiPage, kbI
 	}
 }
 
-// pageIntersectsKnowledgeIDs reports whether at least one of the page's source
-// documents is in the allowed whitelist. Callers must already have established
-// that the page has attributable provenance; pagePassesWikiScope owns the
-// fail-closed handling of structural and uncited pages.
-func pageIntersectsKnowledgeIDs(page *types.WikiPage, allowed map[string]bool) bool {
-	if len(allowed) == 0 {
-		return true
-	}
-	for _, kid := range page.SourceKnowledgeIDs() {
-		if allowed[kid] {
-			return true
-		}
-	}
-	return false
-}
-
 const (
 	// wikiScopedSearchOverfetch and wikiScopedSearchMaxFetch bound how many
 	// pages a scoped wiki_search asks for before filtering by scope.
@@ -290,17 +274,26 @@ func pagePassesWikiScope(
 	if len(sourceKnowledgeIDs) == 0 {
 		return false, nil
 	}
-	if hasKnowledgeFilter && pageIntersectsKnowledgeIDs(page, allowed) {
+	// Targets are alternatives: a source can match an explicit document OR
+	// a selected tag. Every source must pass; one public contribution cannot
+	// authorize a whole page that also summarizes unselected documents.
+	var missing []string
+	for _, id := range sourceKnowledgeIDs {
+		if !allowed[id] {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
 		return true, nil
 	}
 	if len(tagIDs) == 0 {
 		return false, nil
 	}
-	matches, err := knowledgeIDsMatchingAnyTag(ctx, sourceKnowledgeIDs, tagIDs, fetchTags)
+	matches, err := knowledgeIDsMatchingAnyTag(ctx, missing, tagIDs, fetchTags)
 	if err != nil {
 		return false, err
 	}
-	return len(matches) > 0, nil
+	return len(matches) == len(missing), nil
 }
 
 const (
@@ -435,12 +428,13 @@ func renderWikiPagesWithinBudget(pages []pendingWikiPage, budget int) (string, [
 
 type wikiReadPageTool struct {
 	BaseTool
-	wikiService      interfaces.WikiPageService
-	knowledgeService interfaces.KnowledgeService
-	scopes           []WikiScope
-	routes           *WikiRouteResolver
-	seenLinks        map[string]bool
-	mu               sync.Mutex
+	wikiService          interfaces.WikiPageService
+	knowledgeService     interfaces.KnowledgeService
+	scopes               []WikiScope
+	routes               *WikiRouteResolver
+	seenLinks            map[string]bool
+	mu                   sync.Mutex
+	requireFreshEvidence bool
 }
 
 func NewWikiReadPageTool(
@@ -448,6 +442,7 @@ func NewWikiReadPageTool(
 	knowledgeService interfaces.KnowledgeService,
 	scopes []WikiScope,
 	routes *WikiRouteResolver,
+	options ...WikiEvidenceOptions,
 ) types.Tool {
 	if routes == nil {
 		routes = NewWikiRouteResolver()
@@ -455,9 +450,9 @@ func NewWikiReadPageTool(
 	return &wikiReadPageTool{
 		BaseTool: NewBaseTool(
 			ToolWikiReadPage,
-			`Read one or more wiki pages by their slugs. Returns the full markdown content, metadata, and links.
+			wikiEvidenceDescription(`Read one or more wiki pages by their slugs. Returns the full markdown content, metadata, and links.
 Use this to read specific wiki pages when you know their slug (e.g. "entity/acme-corp", "concept/rag").
-Knowledge-base routing is automatic. Known link/search provenance is preferred; otherwise every wiki knowledge base in scope is checked and ambiguous matches are returned.`,
+Knowledge-base routing is automatic. Known link/search provenance is preferred; otherwise every wiki knowledge base in scope is checked and ambiguous matches are returned.`, options),
 			json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -470,11 +465,12 @@ Knowledge-base routing is automatic. Known link/search provenance is preferred; 
   "required": ["slugs"]
 }`),
 		),
-		wikiService:      wikiService,
-		knowledgeService: knowledgeService,
-		scopes:           scopes,
-		routes:           routes,
-		seenLinks:        make(map[string]bool),
+		wikiService:          wikiService,
+		knowledgeService:     knowledgeService,
+		scopes:               scopes,
+		routes:               routes,
+		seenLinks:            make(map[string]bool),
+		requireFreshEvidence: len(options) > 0 && options[0].RequireFreshEvidence,
 	}
 }
 
@@ -503,7 +499,19 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	if len(slugsToFetch) == 0 {
 		return &types.ToolResult{Success: false, Error: "Missing 'slugs' parameter"}, nil
 	}
+	if len(slugsToFetch) > 32 {
+		return &types.ToolResult{Success: false, Error: "Read at most 32 Wiki pages per call; " + wikiEvidenceFallback}, nil
+	}
 
+	evidence := newWikiEvidenceChecker(t.wikiService, t.knowledgeService)
+	var fetchTags knowledgeTagsFetcher
+	if t.knowledgeService != nil {
+		fetchTags = t.knowledgeService.GetKnowledgeTags
+	}
+	scopeByKB := make(map[string]WikiScope, len(t.scopes))
+	for _, scope := range t.scopes {
+		scopeByKB[scope.KnowledgeBaseID] = scope
+	}
 	var pending []pendingWikiPage
 	var errs []string
 	// Per-slug list of KB IDs where the slug was found. A slug may exist in
@@ -513,6 +521,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	formatLinks := func(slugs []string, kbID string) []string {
 		var descs []string
 		inlined := 0
+		lookups := 0
 		for _, s := range slugs {
 			if s == "" {
 				continue
@@ -520,7 +529,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 			// Past the cap the slug alone is enough: the model can always read
 			// a neighbour explicitly, whereas an unbounded link section costs
 			// one query per entry and crowds out the bodies actually requested.
-			if inlined >= wikiMaxLinkSummaries {
+			if inlined >= wikiMaxLinkSummaries || lookups >= wikiMaxLinkSummaries {
 				descs = append(descs, fmt.Sprintf("[[%s]]", s))
 				continue
 			}
@@ -535,9 +544,21 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 				continue
 			}
 
+			lookups++
 			linkPage, err := t.wikiService.GetPageBySlug(ctx, kbID, s)
 			if err != nil || linkPage == nil || linkPage.Summary == "" {
 				descs = append(descs, fmt.Sprintf("[[%s]]", s))
+				continue
+			}
+			if linkPage.KnowledgeBaseID != kbID {
+				continue
+			}
+			allowed, scopeErr := pagePassesWikiScope(ctx, linkPage, scopeByKB[kbID], fetchTags)
+			if scopeErr != nil || !allowed {
+				continue
+			}
+			fresh, freshErr := evidence.currentIfRequired(ctx, linkPage, t.requireFreshEvidence)
+			if freshErr != nil || !fresh {
 				continue
 			}
 			descs = append(descs, fmt.Sprintf("[[%s]] (%s)", s, truncateRunes(linkPage.Summary, wikiLinkSummaryMaxRunes)))
@@ -602,10 +623,6 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	// knowledge_ids whitelist, so we can surface a clearer error.
 	filteredOut := make(map[string][]string) // slug -> list of KB IDs where filtered
 	lookupFailed := make(map[string]bool)
-	var fetchTags knowledgeTagsFetcher
-	if t.knowledgeService != nil {
-		fetchTags = t.knowledgeService.GetKnowledgeTags
-	}
 	for _, slug := range slugsToFetch {
 		var hits []struct {
 			page *types.WikiPage
@@ -658,6 +675,11 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 					filteredOut[slug] = append(filteredOut[slug], actualKBID)
 					continue
 				}
+				fresh, freshErr := evidence.currentIfRequired(ctx, page, t.requireFreshEvidence)
+				if freshErr != nil || !fresh {
+					errs = append(errs, wikiEvidenceFallback)
+					continue
+				}
 
 				hits = append(hits, struct {
 					page *types.WikiPage
@@ -680,7 +702,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 		if len(hits) == 0 {
 			if kbs := filteredOut[slug]; len(kbs) > 0 {
 				errs = append(errs, fmt.Sprintf(
-					"Wiki page '%s' exists in %v but none of its source documents are within the scope pinned by the user",
+					"Wiki page '%s' cannot be used within the source scope pinned by the user in %v; use original document retrieval",
 					slug, kbs,
 				))
 			} else if !lookupFailed[slug] {
@@ -697,7 +719,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	}
 
 	if len(pending) == 0 {
-		return &types.ToolResult{Success: false, Error: strings.Join(errs, "; ")}, nil
+		return &types.ToolResult{Success: false, Error: strings.Join(errs, "; ") + "; " + wikiEvidenceFallback}, nil
 	}
 
 	finalOutput, truncatedSlugs, omittedSlugs := renderWikiPagesWithinBudget(pending, OutputBudget(ctx))
@@ -738,12 +760,13 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 
 type wikiSearchTool struct {
 	BaseTool
-	wikiService      interfaces.WikiPageService
-	knowledgeService interfaces.KnowledgeService
-	scopes           []WikiScope
-	routes           *WikiRouteResolver
-	seenSlugs        map[string]bool
-	mu               sync.Mutex
+	wikiService          interfaces.WikiPageService
+	knowledgeService     interfaces.KnowledgeService
+	scopes               []WikiScope
+	routes               *WikiRouteResolver
+	seenSlugs            map[string]bool
+	mu                   sync.Mutex
+	requireFreshEvidence bool
 }
 
 func NewWikiSearchTool(
@@ -751,6 +774,7 @@ func NewWikiSearchTool(
 	knowledgeService interfaces.KnowledgeService,
 	scopes []WikiScope,
 	routes *WikiRouteResolver,
+	options ...WikiEvidenceOptions,
 ) types.Tool {
 	if routes == nil {
 		routes = NewWikiRouteResolver()
@@ -758,11 +782,11 @@ func NewWikiSearchTool(
 	return &wikiSearchTool{
 		BaseTool: NewBaseTool(
 			ToolWikiSearch,
-			"Search the wiki pages of the knowledge bases in scope by title, slug, alias, summary and content. "+
+			wikiEvidenceDescription("Search the wiki pages of the knowledge bases in scope by title, slug, alias, summary and content. "+
 				"Returns page slugs with summaries; read a page with wiki_read_page.\n"+
 				"query is a case-insensitive POSIX regular expression (for example \"stardust|skyvault\" matches "+
 				"either term); text that is not a valid regular expression, such as \"C++\", is matched literally. "+
-				"Set regex=false to force a literal match. Pass knowledge_base_ids to restrict the search.",
+				"Set regex=false to force a literal match. Pass knowledge_base_ids to restrict the search.", options),
 			json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -790,11 +814,12 @@ func NewWikiSearchTool(
   "required": ["query"]
 }`),
 		),
-		wikiService:      wikiService,
-		knowledgeService: knowledgeService,
-		scopes:           scopes,
-		routes:           routes,
-		seenSlugs:        make(map[string]bool),
+		wikiService:          wikiService,
+		knowledgeService:     knowledgeService,
+		scopes:               scopes,
+		routes:               routes,
+		seenSlugs:            make(map[string]bool),
+		requireFreshEvidence: len(options) > 0 && options[0].RequireFreshEvidence,
 	}
 }
 
@@ -818,6 +843,9 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 
 	if len(queriesToRun) == 0 {
 		return &types.ToolResult{Success: false, Error: "Missing 'query' parameter"}, nil
+	}
+	if len(queriesToRun) > 8 {
+		return &types.ToolResult{Success: false, Error: "Search at most 8 Wiki queries per call; " + wikiEvidenceFallback}, nil
 	}
 
 	if params.Limit <= 0 {
@@ -858,6 +886,7 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 		effectiveScopes = filtered
 	}
 
+	evidence := newWikiEvidenceChecker(t.wikiService, t.knowledgeService)
 	var allOutputs []string
 	var searchErrors []string
 	successfulSearchCalls := 0
@@ -877,6 +906,7 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 	for _, query := range queriesToRun {
 		var allHits []searchHit
 		filteredCount := 0
+		staleCount := 0
 		pattern, perr := wikiSearchPattern(query, params.Regex)
 		if perr != nil {
 			return &types.ToolResult{Success: false, Error: perr.Error()}, nil
@@ -923,6 +953,11 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 					))
 					continue
 				}
+				fresh, freshErr := evidence.currentIfRequired(ctx, p, t.requireFreshEvidence)
+				if freshErr != nil || !fresh {
+					staleCount++
+					continue
+				}
 				actualKBID := kbID
 				kept++
 				allHits = append(allHits, searchHit{page: p, kbID: actualKBID})
@@ -932,6 +967,9 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 				// page's body can be routed to the same KB by the frontend.
 				registerLinkedSlugs(foundKBs, p, actualKBID)
 			}
+		}
+		if staleCount > 0 {
+			allOutputs = append(allOutputs, wikiEvidenceFallback)
 		}
 		if len(allHits) == 0 {
 			if filteredCount > 0 {
@@ -981,7 +1019,7 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 	}
 
 	if successfulSearchCalls == 0 && len(searchErrors) > 0 {
-		return &types.ToolResult{Success: false, Error: strings.Join(searchErrors, "; ")}, nil
+		return &types.ToolResult{Success: false, Error: strings.Join(searchErrors, "; ") + "; " + wikiEvidenceFallback}, nil
 	}
 	output := strings.Join(allOutputs, "\n\n")
 	if len(searchErrors) > 0 {

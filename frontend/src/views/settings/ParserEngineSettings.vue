@@ -2,9 +2,6 @@
   <div class="parser-engine-settings">
     <div class="section-header">
       <h2>{{ $t('settings.parser.title') }}</h2>
-      <p class="section-description">
-        {{ $t('settings.parser.description') }}
-      </p>
     </div>
 
     <div v-if="loading" class="loading-state">
@@ -405,6 +402,10 @@
         </section>
       </div>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">
+        {{ $t('settings.parser.description') }}
+      </p></footer>
   </div>
 </template>
 

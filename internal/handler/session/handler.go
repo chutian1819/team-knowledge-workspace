@@ -19,6 +19,7 @@ import (
 
 // Handler handles all HTTP requests related to conversation sessions
 type Handler struct {
+	writingLibrary       *service.ResearchDraftService
 	browserSkill         *browserskill.Manager
 	messageService       interfaces.MessageService // Service for managing messages
 	suggestionService    interfaces.MessageSuggestionService
@@ -108,8 +109,10 @@ func NewHandler(
 	forkService *service.SessionForkService,
 	rewindService *service.SessionRewindService,
 	approvedProjectDirs HostProjectDirsLoader,
+	writingLibrary *service.ResearchDraftService,
 ) *Handler {
 	h := &Handler{
+		writingLibrary:        writingLibrary,
 		browserSkill:          browserSkill,
 		sessionService:        sessionService,
 		messageService:        messageService,

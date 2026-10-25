@@ -332,6 +332,8 @@ func (c *SummaryConfig) Scan(value interface{}) error {
 // to the frontend by GetSession so the chat input can restore the same agent,
 // model, KB scope, etc. the user had selected last time.
 type SessionLastRequestState struct {
+	WritingRuleIDs      []string       `json:"writing_rule_ids,omitempty"`
+	WritingTemplateID   string         `json:"writing_template_id,omitempty"`
 	AgentID             string         `json:"agent_id,omitempty"`
 	AgentEnabled        bool           `json:"agent_enabled"`
 	ModelID             string         `json:"model_id,omitempty"`

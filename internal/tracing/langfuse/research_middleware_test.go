@@ -31,6 +31,16 @@ func TestResearchTracingIncludesMutationsButExcludesPolling(t *testing.T) {
 		{"POST", "/api/v1/knowledge-bases/:id/rebuild-index", true},
 		{"GET", "/api/v1/knowledge-bases/:id/rebuild-index", false},
 		{"POST", "/api/v1/knowledge-bases/:id/hybrid-search", true},
+		{"POST", "/api/v1/research/capture/:kb_id/bookmarks/import", true},
+		{"POST", "/api/v1/research/capture/:kb_id/share", true},
+		{"POST", "/api/v1/research/capture/:kb_id/jobs/:job_id/retry", true},
+		{"PUT", "/api/v1/research/capture/:kb_id/sources/:knowledge_id/file", true},
+		{"GET", "/api/v1/research/capture/:kb_id/jobs", false},
+		{"POST", "/api/v1/research/capture/bookmarks/preview", false},
+		{"POST", "/api/v1/research/capture/inbox", false},
+		{"POST", "/api/v1/research/writing-packages", true},
+		{"POST", "/api/v1/research/writing-packages/:package_id/revoke", true},
+		{"GET", "/api/v1/research/writing-packages", false},
 	} {
 		t.Run(tc.method+tc.path, func(t *testing.T) {
 			router := gin.New()

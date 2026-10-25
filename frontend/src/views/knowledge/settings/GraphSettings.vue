@@ -2,7 +2,6 @@
   <div class="graph-settings" :class="{ 'graph-settings--embedded': embedded }">
     <div v-if="!embedded" class="section-header">
       <h2>{{ t('graphSettings.title') }}</h2>
-      <p class="section-description">{{ t('graphSettings.description') }}</p>
     </div>
     <div v-if="!isGraphDatabaseEnabled" class="graph-disabled">
       <span class="graph-disabled-icon"><t-icon name="chart-bubble" /></span>
@@ -310,6 +309,8 @@
         </div>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('graphSettings.description') }}</p></footer>
   </div>
 </template>
 

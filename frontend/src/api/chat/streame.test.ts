@@ -80,3 +80,19 @@ for (const selected of [true, false, undefined]) {
     } finally { stream.stopStream() }
   })
 }
+
+for (const agent of [false, true]) {
+  test(`chat request sends writing rule IDs separately from facts and query (agent=${agent})`, async () => {
+    let stream!: ReturnType<typeof useStream>
+    await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+    try {
+      await stream.startStream({ session_id: 'writing', query: '只写已证实的结论', method: 'POST', url: agent ? '/api/v1/agent-chat' : '/api/v1/knowledge-chat', agent_enabled: agent, knowledge_base_ids: ['evidence'], writing_rule_ids: ['personal', 'shared'], writing_template_id: 'brief' })
+      assert.equal(stream.error.value, null)
+      const body = JSON.parse(transport.requests.at(-1)!.options.body)
+      assert.deepEqual(body.writing_rule_ids, ['personal', 'shared'])
+      assert.equal(body.writing_template_id, 'brief')
+      assert.deepEqual(body.knowledge_base_ids, ['evidence'])
+      assert.equal(body.query, '只写已证实的结论')
+    } finally { stream.stopStream() }
+  })
+}

@@ -30,7 +30,6 @@
           </t-button>
         </div>
       </div>
-      <p class="section-description">{{ $t('settings.sandbox.description') }}</p>
     </div>
 
     <!--
@@ -216,6 +215,8 @@
         </t-popconfirm>
       </template>
     </SettingDrawer>
+
+    <footer class="app-page-note"><p class="section-description">{{ $t('settings.sandbox.description') }}</p></footer>
   </div>
 </template>
 

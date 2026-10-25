@@ -62,6 +62,7 @@ func (p *PluginSearch) ActivationEvents() []types.EventType {
 func (p *PluginSearch) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
+	p.narrowExplicitDocuments(ctx, chatManage)
 	// Check if we have search targets or web search enabled
 	hasKBTargets := types.HasKnowledgeRetrievalScope(
 		chatManage.SearchTargets,
@@ -99,7 +100,7 @@ func (p *PluginSearch) OnEvent(ctx context.Context,
 	// Goroutine 1: Knowledge base search using SearchTargets
 	go func() {
 		defer wg.Done()
-		kbResults, err := p.searchByTargets(ctx, chatManage)
+		kbResults, err := p.searchEvidencePlan(ctx, chatManage)
 		kbSearchErr = err
 		if len(kbResults) > 0 {
 			mu.Lock()
@@ -213,110 +214,59 @@ func buildContentSignature(content string) string {
 	return searchutil.BuildContentSignature(content)
 }
 
-// removePartialOverlaps drops chunks whose content is largely contained within
-// a higher-scored chunk, even across different knowledge sources. This catches
-// cross-KB duplicates and near-duplicates that exact-signature dedup misses.
-//
-// Two thresholds are used:
-//   - Substring containment: if the normalized short text is a literal substring
-//     of the normalized long text, the shorter chunk is removed.
-//   - Token overlap coefficient >= 0.85: if 85%+ of the smaller chunk's tokens
-//     appear in the larger chunk, the smaller one is redundant. Only applied
-//     when the two token sets are within maxOverlapSizeRatio of each other:
-//     near-duplicates are of similar size, while a long web page or parent
-//     chunk shares most words with any short chunk on its topic.
-//
-// Each text is tokenized once; tokenizing both sides of every pair ran jieba
-// O(n²) times over parent- and page-sized texts before the first token of
-// the answer.
-//
-// The input slice MUST already be deduplicated by ID/signature. Within each
-// pair the chunk with the lower score is the candidate for removal; ties are
-// broken by content length (longer wins).
+// removePartialOverlaps removes only literal containment. A high token-overlap
+// score does not establish redundancy: the remaining words may be a number,
+// threshold or negation. Keep the complete body even when the shorter excerpt
+// has a higher relevance score, and carry that score to the surviving context.
 func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) []*types.SearchResult {
-	const (
-		overlapThreshold    = 0.85
-		maxOverlapSizeRatio = 3
-	)
-
 	if len(results) <= 1 {
 		return results
 	}
-
-	type normEntry struct {
-		norm   string
-		result *types.SearchResult
-		tokens map[string]struct{} // built on first use
-	}
-	tokensOf := func(e *normEntry) map[string]struct{} {
-		if e.tokens == nil {
-			e.tokens = searchutil.TokenizeSimple(e.result.Content)
+	norms := make([]string, len(results))
+	for i, r := range results {
+		if r != nil {
+			norms[i] = searchutil.NormalizeContent(r.Content)
 		}
-		return e.tokens
 	}
-
-	entries := make([]normEntry, 0, len(results))
-	for _, r := range results {
-		entries = append(entries, normEntry{
-			norm:   searchutil.NormalizeContent(r.Content),
-			result: r,
-		})
-	}
-
 	removed := make(map[int]bool)
-
-	for i := 0; i < len(entries); i++ {
-		if removed[i] {
+	for i := 0; i < len(results); i++ {
+		if removed[i] || results[i] == nil {
 			continue
 		}
-		for j := i + 1; j < len(entries); j++ {
-			if removed[j] {
+		for j := i + 1; j < len(results); j++ {
+			if removed[j] || results[j] == nil {
 				continue
 			}
-
-			a, b := entries[i], entries[j]
-
-			shortIdx, longIdx := i, j
-			if len(a.norm) > len(b.norm) {
-				shortIdx, longIdx = j, i
+			short, long := i, j
+			if len(norms[short]) > len(norms[long]) {
+				short, long = long, short
 			}
-
-			contained := searchutil.IsContentContained(
-				entries[shortIdx].norm, entries[longIdx].norm,
-			)
-
-			if !contained {
-				shortTokens, longTokens := tokensOf(&entries[shortIdx]), tokensOf(&entries[longIdx])
-				small, large := min(len(shortTokens), len(longTokens)), max(len(shortTokens), len(longTokens))
-				if small*maxOverlapSizeRatio < large ||
-					searchutil.TokenOverlapRatio(shortTokens, longTokens) < overlapThreshold {
-					continue
+			if !searchutil.IsContentContained(norms[short], norms[long]) {
+				continue
+			}
+			kept, dropped := results[long], results[short]
+			if dropped.Score > kept.Score {
+				kept.Score = dropped.Score
+			}
+			searchutil.InheritImageEvidence(kept, dropped)
+			if kept.KnowledgeID == dropped.KnowledgeID {
+				for _, id := range append([]string{dropped.ID}, dropped.SubChunkID...) {
+					if id != kept.ID && !containsEvidenceID(kept.SubChunkID, id) {
+						kept.SubChunkID = append(kept.SubChunkID, id)
+					}
 				}
 			}
-
-			victim := shortIdx
-			if entries[shortIdx].result.Score > entries[longIdx].result.Score {
-				victim = longIdx
+			removed[short] = true
+			pipelineInfo(ctx, "Merge", "contained_excerpt_drop", map[string]interface{}{"kept_id": kept.ID, "dropped_id": dropped.ID})
+			if short == i {
+				break
 			}
-			removed[victim] = true
-
-			keptIdx := i
-			if victim == i {
-				keptIdx = j
-			}
-			searchutil.InheritImageEvidence(entries[keptIdx].result, entries[victim].result)
-			pipelineInfo(ctx, "Merge", "partial_overlap_drop", map[string]interface{}{
-				"kept_id":    entries[keptIdx].result.ID,
-				"dropped_id": entries[victim].result.ID,
-				"contained":  contained,
-			})
 		}
 	}
-
-	out := make([]*types.SearchResult, 0, len(results)-len(removed))
-	for i, e := range entries {
-		if !removed[i] {
-			out = append(out, e.result)
+	var out []*types.SearchResult
+	for i, r := range results {
+		if r != nil && !removed[i] {
+			out = append(out, r)
 		}
 	}
 	return out

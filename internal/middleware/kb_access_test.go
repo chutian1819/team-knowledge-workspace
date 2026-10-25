@@ -52,11 +52,11 @@ func (s *stubKBShareForGuard) GetKBSourceTenant(_ context.Context, kbID string) 
 	panic("the loaded KB already carries its authoritative tenant")
 }
 
-func (s *stubKBShareForGuard) ShareKnowledgeBase(context.Context, string, string, string, uint64, types.OrgMemberRole) (*types.KnowledgeBaseShare, error) {
+func (s *stubKBShareForGuard) ShareKnowledgeBase(context.Context, string, string, string, uint64, types.OrgMemberRole, ...*bool) (*types.KnowledgeBaseShare, error) {
 	panic("not implemented")
 }
 
-func (s *stubKBShareForGuard) UpdateSharePermission(context.Context, string, types.OrgMemberRole, string, uint64) error {
+func (s *stubKBShareForGuard) UpdateSharePermission(context.Context, string, types.OrgMemberRole, string, uint64, ...*bool) error {
 	panic("not implemented")
 }
 

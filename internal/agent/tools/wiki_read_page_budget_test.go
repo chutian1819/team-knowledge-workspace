@@ -59,7 +59,7 @@ func TestWikiReadPageKeepsEveryRequestedSlugWithinBudget(t *testing.T) {
 		pages[wikiPageKey("kb-1", slug)] = newBulkyWikiPage("kb-1", slug, 8000)
 	}
 	service := &fakeWikiPageService{pages: pages}
-	tool := NewWikiReadPageTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
+	tool := NewWikiReadPageTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
 
 	result := readPageOutput(t, context.Background(), tool, slugs)
 
@@ -82,7 +82,7 @@ func TestWikiReadPageNamesOmittedPagesWhenBudgetIsTooSmall(t *testing.T) {
 		pages[wikiPageKey("kb-1", slug)] = newBulkyWikiPage("kb-1", slug, 4000)
 	}
 	service := &fakeWikiPageService{pages: pages}
-	tool := NewWikiReadPageTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
+	tool := NewWikiReadPageTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
 
 	ctx := WithOutputBudget(context.Background(), 2000)
 	result := readPageOutput(t, ctx, tool, slugs)
@@ -108,7 +108,7 @@ func TestWikiReadPageKeepsSmallPagesIntactBesideLargeOnes(t *testing.T) {
 		wikiPageKey("kb-1", "concept/small"): small,
 		wikiPageKey("kb-1", "concept/huge"):  newBulkyWikiPage("kb-1", "concept/huge", 40000),
 	}}
-	tool := NewWikiReadPageTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
+	tool := NewWikiReadPageTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
 
 	result := readPageOutput(t, context.Background(), tool, []string{"concept/small", "concept/huge"})
 
@@ -130,7 +130,7 @@ func TestWikiReadPageCapsInlinedLinkSummaries(t *testing.T) {
 		pages[wikiPageKey("kb-1", slug)] = neighbour
 	}
 	service := &fakeWikiPageService{pages: pages}
-	tool := NewWikiReadPageTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
+	tool := NewWikiReadPageTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
 
 	result := readPageOutput(t, context.Background(), tool, []string{"concept/hub"})
 
@@ -150,7 +150,7 @@ func TestWikiReadPageDedupesRequestedSlugs(t *testing.T) {
 	service := &fakeWikiPageService{pages: map[string]*types.WikiPage{
 		wikiPageKey("kb-1", "concept/a"): newTestWikiPage("kb-1", "concept/a"),
 	}}
-	tool := NewWikiReadPageTool(service, nil, NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
+	tool := NewWikiReadPageTool(service, testWikiKnowledgeService(), NewWikiScopesFromKBIDs([]string{"kb-1"}), NewWikiRouteResolver())
 
 	args := json.RawMessage(`{"slugs":["concept/a","concept/a"],"slug":"concept/a"}`)
 	result, err := tool.Execute(context.Background(), args)

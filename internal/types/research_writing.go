@@ -8,6 +8,7 @@ type ResearchWritingRule struct {
 	ID               string `json:"id" gorm:"primaryKey;type:varchar(36)"`
 	TenantID         uint64 `json:"-" gorm:"index"`
 	KnowledgeBaseID  string `json:"knowledge_base_id" gorm:"index"`
+	PackageID        string `json:"package_id,omitempty" gorm:"index"`
 	Name             string `json:"name"`
 	Instruction      string `json:"instruction" gorm:"type:text"`
 	TemplateID       string `json:"template_id"`
@@ -24,10 +25,12 @@ type ResearchWritingRule struct {
 }
 
 type ResearchWritingRuleSnapshot struct {
-	ID          string `json:"id"`
-	Version     int    `json:"version"`
-	Name        string `json:"name"`
-	Instruction string `json:"instruction"`
+	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
+	PackageID       string `json:"package_id,omitempty"`
+	ID              string `json:"id"`
+	Version         int    `json:"version"`
+	Name            string `json:"name"`
+	Instruction     string `json:"instruction"`
 }
 
 // Feedback is an explicit assessment of one rule used by a real proposal.

@@ -16,6 +16,8 @@ const (
 	BuiltinQuickAnswerID = "builtin-quick-answer"
 	// BuiltinSmartReasoningID is the ID for the built-in smart reasoning (ReAct) agent
 	BuiltinSmartReasoningID = "builtin-smart-reasoning"
+	// BuiltinResearchAssistantID combines original-source retrieval with read-only Wiki navigation.
+	BuiltinResearchAssistantID = "builtin-research-assistant"
 	// BuiltinDeepResearcherID is the ID for the built-in deep researcher agent
 	BuiltinDeepResearcherID = "builtin-deep-researcher"
 	// BuiltinDataAnalystID is the ID for the built-in data analyst agent
@@ -620,6 +622,21 @@ func (a *CustomAgent) EnsureDefaults() {
 		enabled := true
 		a.Config.CitationEnabled = &enabled
 	}
+	if a.ID == BuiltinResearchAssistantID {
+		a.Config.AgentMode = AgentModeSmartReasoning
+		a.Config.AgentType = AgentTypeHybridRAGWiki
+		a.Config.RetrieveKBOnlyWhenMentioned = true
+		a.Config.AllowedTools = ReadOnlyKnowledgeTools(a.Config.AllowedTools)
+		a.Config.WebSearchEnabled = false
+		a.Config.MCPSelectionMode = "none"
+		a.Config.MCPServices = nil
+		a.Config.SkillsSelectionMode = "none"
+		a.Config.SelectedSkills = nil
+		a.Config.SandboxConfigID = ""
+		disabled, enabled := false, true
+		a.Config.MemoryEnabled = &disabled
+		a.Config.CitationEnabled = &enabled
+	}
 }
 
 // IsAgentMode returns true if this agent uses ReAct agent mode
@@ -655,6 +672,7 @@ var BuiltinAgentRegistry = map[string]func(uint64) *CustomAgent{}
 // BuiltinAgentRegistry.
 var builtinAgentIDsOrdered = []string{
 	BuiltinQuickAnswerID,
+	BuiltinResearchAssistantID,
 	BuiltinSmartReasoningID,
 	BuiltinWikiResearcherID,
 	BuiltinDeepResearcherID,

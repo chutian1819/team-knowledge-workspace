@@ -46,11 +46,14 @@ var versionedSQLiteTables = []string{
 	"research_writing_events",
 	"research_writing_learning_settings",
 	"research_writing_extractions",
+	"research_writing_packages",
 }
 
 // versionedSQLiteColumns maps each existing table to the columns that the
 // versioned migrations add and the SQLite baseline was missing.
 var versionedSQLiteColumns = map[string][]string{
+	"kb_shares":             {"allow_download"},
+	"research_exports":      {"asset_options"},
 	"model_catalog_configs": {"version", "overlay", "history", "updated_by", "updated_at"},        // 000031
 	"memory_subjects":       {"extraction_state"},                                                 // 000094
 	"memory_items":          {"replaces_id"},                                                      // 000094
@@ -79,13 +82,14 @@ var versionedSQLiteColumns = map[string][]string{
 	"tenant_user_env_vars": {
 		"principal_type", "principal_id", "sandbox_config_id", "skill_id", "name", "value",
 	}, // 000028
-	"research_proposals":           {"writing_rules"},   // 000038
-	"research_writing_rules":       {"source_event_id"}, // 000039
+	"research_proposals":           {"writing_rules"},                 // 000038
+	"research_writing_rules":       {"source_event_id", "package_id"}, // 000039/000041
+	"research_writing_packages":    {"tenant_id", "organization_id", "status", "version", "provenance", "request_hash", "reviewed_by"},
 	"research_writing_events":      {"parent_event_id", "prompt_event_id", "source_versions", "writing_rules", "ancestor_proposal_ids"},
 	"research_writing_extractions": {"caller_tenant_id", "created_by", "automatic", "caller", "initiator", "lease_until"},
 }
 
-const expectedSQLiteMigrationVersion = 39
+const expectedSQLiteMigrationVersion = 41
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)

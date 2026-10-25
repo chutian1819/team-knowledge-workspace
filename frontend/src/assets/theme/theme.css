@@ -443,3 +443,17 @@ select:-webkit-autofill {
         scroll-behavior: auto !important;
     }
 }
+
+/* Secondary guidance sits below the controls on pages and settings panels. */
+.app-page-note,
+.app-page-note > p,
+.app-page-note > .section-description,
+.app-page-note > .section-desc {
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-sm) !important;
+    line-height: 1.7;
+    font-weight: 400;
+}
+.app-page-note { margin: 20px 0 0; }
+.app-page-note > p { margin: 0; }
+.app-page-note > p + p { margin-top: 4px; }

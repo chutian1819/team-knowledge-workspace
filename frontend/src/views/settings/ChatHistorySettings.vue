@@ -2,7 +2,6 @@
   <div class="chat-history-settings">
     <div class="section-header">
       <h2>{{ t('chatHistorySettings.title') }}</h2>
-      <p class="section-description">{{ t('chatHistorySettings.description') }}</p>
     </div>
 
     <div class="settings-group">
@@ -54,6 +53,8 @@
         <p class="stats-empty-desc">{{ t('chatHistorySettings.statsNotConfiguredDesc') }}</p>
       </div>
     </div>
+
+    <footer class="app-page-note"><p class="section-description">{{ t('chatHistorySettings.description') }}</p></footer>
   </div>
 </template>
 

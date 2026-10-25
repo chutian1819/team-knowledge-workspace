@@ -24,6 +24,7 @@ type ResearchProposal struct {
 }
 
 type ResearchExport struct {
+	AssetOptions    string `json:"-" gorm:"type:text;not null;default:''"`
 	ID              string `json:"id" gorm:"primaryKey;type:varchar(36)"`
 	TenantID        uint64 `json:"tenant_id" gorm:"index"`
 	KnowledgeBaseID string `json:"knowledge_base_id" gorm:"index"`

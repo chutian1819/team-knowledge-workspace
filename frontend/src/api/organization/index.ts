@@ -61,6 +61,7 @@ export interface OrganizationMember {
 }
 
 export interface KnowledgeBaseShare {
+  allow_download?: boolean
   id: string
   knowledge_base_id: string
   knowledge_base_name?: string
@@ -82,6 +83,7 @@ export interface KnowledgeBaseShare {
 }
 
 export interface SharedKnowledgeBase {
+  can_download?: boolean
   shared_by_user_id?: string
   shared_by_username?: string
   knowledge_base: {
@@ -89,6 +91,7 @@ export interface SharedKnowledgeBase {
     name: string
     description: string
     type: string
+    wiki_config?: { research_only?: boolean }
     knowledge_count?: number
     chunk_count?: number
     created_at?: string
@@ -172,11 +175,13 @@ export interface JoinOrganizationRequest {
 }
 
 export interface ShareKnowledgeBaseRequest {
+  allow_download?: boolean
   organization_id: string
   permission: 'admin' | 'editor' | 'viewer'
 }
 
 export interface UpdateSharePermissionRequest {
+  allow_download?: boolean
   permission: 'admin' | 'editor' | 'viewer'
 }
 

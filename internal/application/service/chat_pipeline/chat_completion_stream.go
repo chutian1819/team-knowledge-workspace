@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/event"
+	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
@@ -131,6 +133,11 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		thinkingOpen := false
 		answerCompleted := false
 		answerProduced := false
+		var rawAnswer strings.Builder
+		var heldAnswer strings.Builder
+		needsReview := len(chatManage.MergeResult) > 0
+		reviewed := false
+		continuations := 0
 
 		closeThinking := func() {
 			if !thinkingOpen {
@@ -153,6 +160,10 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		// reference in flight at teardown is silently dropped (and never
 		// persisted, since the assistant message is saved from these events).
 		flushDecoders := func() {
+			// A cancelled or failed review must not publish the unverified draft.
+			if needsReview && !reviewed {
+				return
+			}
 			thinkingTail := thinkingDecoder.Flush()
 			if thinkingTail != "" {
 				_ = eventBus.Emit(ctx, types.Event{
@@ -250,18 +261,78 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 					if answerCompleted {
 						continue
 					}
+					rawAnswer.WriteString(response.Content)
+					resume := response.Done && IsLengthFinishReason(response.FinishReason) &&
+						rawAnswer.Len() > 0 && len(chatManage.MergeResult) > 0 && continuations < 2
 					response.Content = answerDecoder.Feed(response.Content)
-					if response.Done {
+					if response.Done && !resume {
 						response.Content += answerDecoder.Flush()
-						answerCompleted = true
 					}
 					if strings.TrimSpace(response.Content) != "" {
 						answerProduced = true
 					}
 					truncated := response.Done && IsLengthFinishReason(response.FinishReason)
+					if needsReview && !reviewed {
+						heldAnswer.WriteString(response.Content)
+						response.Content = ""
+						if response.Done && !resume {
+							if truncated {
+								response.Content = heldAnswer.String()
+								// Keep the visible incomplete marker; do not pretend a
+								// capped draft passed the evidence review.
+								reviewed = true
+							} else {
+								go drainFinishedAnswerStream(ctx, responseChan)
+								corrected, reviewErr := reviewSourcedAnswer(ctx, chatModel, chatMessages, opt, rawAnswer.String())
+								if reviewErr != nil {
+									pipelineError(ctx, "Stream", "grounding_review", map[string]interface{}{"error": reviewErr.Error()})
+									_ = eventBus.Emit(ctx, types.Event{ID: answerID + "-review-error", Type: types.EventType(event.EventError), SessionID: chatManage.SessionID,
+										Data: event.ErrorData{Stage: "answer_grounding_review", Error: "回答的来源核验未完成，请重试。"}})
+									return
+								}
+								reviewed = true
+								rawAnswer.Reset()
+								rawAnswer.WriteString(corrected)
+								response.Content = modelContext.DecodeOutputText(corrected)
+							}
+							heldAnswer.Reset()
+						}
+					}
+					if resume {
+						// Keep one visible answer segment and the same citation registry.
+						// No terminal answer is emitted until the continuation finishes.
+						closeThinking()
+						if response.Content != "" {
+							_ = eventBus.Emit(ctx, types.Event{ID: answerID, Type: types.EventType(event.EventAgentFinalAnswer), SessionID: chatManage.SessionID,
+								Data: event.AgentFinalAnswerData{Content: response.Content}})
+						}
+						messages := append(slices.Clone(chatMessages),
+							chat.Message{Role: "assistant", Content: rawAnswer.String()},
+							chat.Message{Role: "user", Content: "Continue the interrupted answer exactly from where it ended. Do not repeat or restart it. Complete the remaining requested parts and the final sentence, using only the same source evidence and citation handles. Keep the continuation concise."})
+						continuations++
+						go drainFinishedAnswerStream(ctx, responseChan)
+						nextCtx := types.WithLLMCallMetadata(ctx, "knowledge_qa_continuation", "")
+						nextChannel, continuationErr := chatModel.ChatStream(nextCtx, messages, opt)
+						if continuationErr != nil || nextChannel == nil {
+							_ = eventBus.Emit(ctx, types.Event{ID: answerID + "-error", Type: types.EventType(event.EventError), SessionID: chatManage.SessionID,
+								Data: event.ErrorData{Stage: "answer_continuation", Error: "The answer was interrupted and could not be continued. Please retry."}})
+							return
+						}
+						// Providers may still send their duplicate EOF sentinel. Drain it
+						// without letting it finish the new response or block the producer.
+						responseChan = nextChannel
+						thinkingDecoder = modelContext.StreamDecoder()
+						continue
+					}
+					if response.Done {
+						answerCompleted = true
+					}
 					if truncated && !answerProduced {
 						response.Content = EmptyTruncatedAnswerFallback
 						answerProduced = true
+					}
+					if truncated && continuations > 0 {
+						response.Content += "\n\n（回答仍达到输出上限，内容尚未完成，请继续生成。）"
 					}
 					closeThinking()
 					eventBus.Emit(ctx, types.Event{
@@ -280,4 +351,17 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 	}()
 
 	return next()
+}
+
+func drainFinishedAnswerStream(ctx context.Context, responses <-chan types.StreamResponse) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case _, ok := <-responses:
+			if !ok {
+				return
+			}
+		}
+	}
 }

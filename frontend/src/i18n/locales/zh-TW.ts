@@ -1812,7 +1812,10 @@ export default {
     citation: {
       notFound: '未找到內容',
       loadFailed: '載入失敗',
-      noKbForWiki: '無法識別關聯的知識庫，無法打開 Wiki'
+      wikiDerivedContent: 'Wiki 整理內容',
+      wikiOpenPage: '開啟 Wiki',
+      wikiSourcesUnavailable: '部分來源已刪除或無法存取。',
+      noKbForWiki: '無法唯一確定關聯知識庫，請從知識庫開啟 Wiki。'
     },
     tools: {
       searchKnowledge: '知識庫檢索',
@@ -2919,6 +2922,19 @@ export default {
     pinned: '已置頂'
   },
   platform: {
+    writingJourney: {
+          "headline": "讓每次改稿，成為團隊可複用的經驗。",
+          "description": "從長程寫作中學習，把審閱確認的方法帶到下一次任務，再脫敏分享給團隊。",
+          "learnTitle": "長程寫作復盤學習",
+          "learnDescription": "記錄多輪要求與版本差異，提煉候選方法。",
+          "reviewTitle": "經驗沉澱",
+          "reviewDescription": "人工審閱確認，累積可管理的寫作經驗。",
+          "reuseTitle": "跨任務複用",
+          "reuseDescription": "新對話、新文稿按需選擇，保留使用版本。",
+          "shareTitle": "脫敏後團隊共享",
+          "shareDescription": "只分享審閱後的方法，不附帶原稿和修改記錄。",
+          "demo": "查看完整示範案例"
+    },
     subtitle: '團隊知識協作平台',
     description: '集中管理團隊資料，檢索內容，協作整理知識。',
     rag: '知識問答',
@@ -7782,8 +7798,8 @@ export default {
         desc: '圍繞知識庫內容提問，並查看回答引用的資料。'
       },
       knowledge: {
-        title: '建立你的知識庫',
-        desc: '上傳文件、網頁或 FAQ，解析後可檢索與引用。'
+        title: '收集與管理資料',
+        desc: '在我的資料儲存檔案、網頁與筆記，在團隊專案檢視共用資料。'
       },
       welcome: {
         title: '歡迎使用 WeKnora',

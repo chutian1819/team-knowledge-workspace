@@ -204,6 +204,7 @@ func (s *agentService) CreateAgentEngine(
 	sessionID, assistantMessageID string,
 ) (interfaces.AgentEngine, error) {
 	logger.Infof(ctx, "Creating agent engine with custom EventBus")
+	restrictReadOnlyKnowledgeConfig(config)
 
 	// 1. Validate config
 	if err := s.ValidateConfig(config); err != nil {
@@ -226,15 +227,22 @@ func (s *agentService) CreateAgentEngine(
 	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID); err != nil {
 		return nil, fmt.Errorf("failed to register tools: %w", err)
 	}
-	s.registerMCPTools(ctx, toolRegistry, config)
+	if !config.ReadOnlyKnowledge {
+		s.registerMCPTools(ctx, toolRegistry, config)
+	}
 
 	// Register the shell first: file discovery needs a separate tool only
 	// when no shell is available. File access still follows the sandbox
 	// capability independently of the existing SkillsEnabled execution gate.
-	s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config)
-	s.registerSandboxFileTools(ctx, toolRegistry, sessionID, config)
-	s.registerWebPageFiles(ctx, toolRegistry, config, sessionID, assistantMessageID)
-	attachmentReader := s.registerAttachmentReader(ctx, toolRegistry, config, sessionID)
+	if !config.ReadOnlyKnowledge {
+		s.registerSandboxShellIfAllowed(ctx, toolRegistry, sessionID, config)
+		s.registerSandboxFileTools(ctx, toolRegistry, sessionID, config)
+		s.registerWebPageFiles(ctx, toolRegistry, config, sessionID, assistantMessageID)
+	}
+	var attachmentReader *attachment.Reader
+	if !config.ReadOnlyKnowledge {
+		attachmentReader = s.registerAttachmentReader(ctx, toolRegistry, config, sessionID)
+	}
 	// Advertise cached service summaries independently of @mentions. Concrete
 	// tool definitions are published after describe, before the next model request.
 	toolRegistry.PrepareMCPTools(ctx)
@@ -319,7 +327,9 @@ func (s *agentService) CreateAgentEngine(
 	}
 
 	toolRegistry.BindSession(sessionID)
-	engine.SetWorkspaceLayout(s.lookupSessionWorkspaceLayout(ctx, sessionID, config))
+	if !config.ReadOnlyKnowledge {
+		engine.SetWorkspaceLayout(s.lookupSessionWorkspaceLayout(ctx, sessionID, config))
+	}
 
 	return engine, nil
 }
@@ -1032,6 +1042,9 @@ func (s *agentService) registerTools(
 	//     DefaultAllowedTools(); an empty list means no built-in tools.
 	//     tools.EffectiveAllowedTools also rewrites retired names.
 	allowedTools := tools.EffectiveAllowedTools(config.AllowedTools)
+	if config.ReadOnlyKnowledge {
+		allowedTools = types.ReadOnlyKnowledgeTools(allowedTools)
+	}
 	logger.Infof(ctx, "Using allowed tools: %v (set in config: %v)", allowedTools, config.AllowedTools != nil)
 	if config.SharedAgentReadOnly {
 		allowedTools = withoutWikiWriteTools(allowedTools)
@@ -1288,9 +1301,11 @@ func (s *agentService) registerTools(
 
 		// Wiki tools — only registered when wiki KBs are detected
 		case tools.ToolWikiReadPage:
-			toolToRegister = tools.NewWikiReadPageTool(s.wikiPageService, s.knowledgeService, wikiScopes, wikiRoutes)
+			toolToRegister = tools.NewWikiReadPageTool(s.wikiPageService, s.knowledgeService, wikiScopes, wikiRoutes,
+				tools.WikiEvidenceOptions{RequireFreshEvidence: config.ReadOnlyKnowledge})
 		case tools.ToolWikiSearch:
-			toolToRegister = tools.NewWikiSearchTool(s.wikiPageService, s.knowledgeService, wikiScopes, wikiRoutes)
+			toolToRegister = tools.NewWikiSearchTool(s.wikiPageService, s.knowledgeService, wikiScopes, wikiRoutes,
+				tools.WikiEvidenceOptions{RequireFreshEvidence: config.ReadOnlyKnowledge})
 		case tools.ToolWikiFlagIssue:
 			toolToRegister = tools.NewWikiFlagIssueTool(s.wikiPageService, writableWikiKBIDs, wikiRoutes).
 				WithKnowledgeScope(s.knowledgeService, config.SearchTargets)

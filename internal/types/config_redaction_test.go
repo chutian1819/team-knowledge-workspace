@@ -61,6 +61,28 @@ func TestMergeParserEngineConfigForUpdate_PreservesRedactedSecrets(t *testing.T)
 	assert.Equal(t, "http://mineru-new", merged.MinerUEndpoint)
 }
 
+func TestMergeParserEngineConfigForUpdate_SecretUpdateSemantics(t *testing.T) {
+	tests := []struct {
+		name     string
+		incoming string
+		want     string
+	}{
+		{name: "empty preserves stored secret", incoming: "", want: "stored-secret"},
+		{name: "redacted preserves stored secret", incoming: RedactedSecretPlaceholder, want: "stored-secret"},
+		{name: "new value replaces stored secret", incoming: "replacement-secret", want: "replacement-secret"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			merged := MergeParserEngineConfigForUpdate(
+				&ParserEngineConfig{MinerUAPIKey: tt.incoming},
+				&ParserEngineConfig{MinerUAPIKey: "stored-secret"},
+			)
+			require.NotNil(t, merged)
+			assert.Equal(t, tt.want, merged.MinerUAPIKey)
+		})
+	}
+}
+
 func TestParserEngineConfigForResponse_MasksMinerUSecrets(t *testing.T) {
 	cfg := &ParserEngineConfig{
 		MinerUAPIKey:       "mineru-secret",

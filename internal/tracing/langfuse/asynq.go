@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
@@ -89,7 +90,7 @@ func AsynqMiddleware() asynq.MiddlewareFunc {
 
 			tc := peekTracingContext(task.Payload())
 			ctx = WithObservationIdentity(ctx, tc.LangfuseUserID, tc.LangfuseSessionID)
-			if task.Type() == "research:writing-learning" {
+			if strings.HasPrefix(task.Type(), "research:") {
 				ctx = WithSafeObservationErrors(ctx)
 			}
 			taskID, _ := asynq.GetTaskID(ctx)

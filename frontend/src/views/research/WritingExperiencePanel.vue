@@ -14,6 +14,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string[]] }>()
 const rules = ref<api.WritingRule[]>([])
+const selectionRules = ref<api.WritingRule[]>([])
 const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -44,8 +45,8 @@ let feedbackRequest = 0
 let activityRequest = 0
 let olderActivityRequest = 0
 let activityTimer: ReturnType<typeof setTimeout> | undefined
-const available = computed(() => applicableWritingRules(rules.value, props.templateId))
-const selected = computed(() => writingRuleSelection(props.modelValue, rules.value, props.templateId))
+const available = computed(() => applicableWritingRules(selectionRules.value, props.templateId))
+const selected = computed(() => writingRuleSelection(props.modelValue, selectionRules.value, props.templateId))
 const candidates = computed(() => rules.value.filter(rule => rule.status === 'candidate'))
 const shown = computed(() => rules.value.filter(rule => rule.status === tab.value))
 const accepted = computed(() => props.proposals.filter(item => item.status === 'accepted'))
@@ -169,18 +170,19 @@ async function refresh(quiet = false) {
   const current = ++epoch
   if (!quiet) { loading.value = true; error.value = '' }
   try {
-    const result = await api.listWritingRules(props.kbId)
+    const [result, library] = await Promise.all([api.listWritingRules(props.kbId), quiet ? Promise.resolve(null) : api.listWritingLibraries()])
     if (current !== epoch) return
     rules.value = result.data || []
-    emit('update:modelValue', writingRuleSelection(props.modelValue, rules.value, props.templateId))
+    selectionRules.value = library ? api.libraryWritingRules(library.data || []) : [...selectionRules.value.filter(rule => rule.knowledge_base_id !== props.kbId), ...rules.value.map(rule => ({ ...rule, library_name: selectionRules.value.find(item => item.knowledge_base_id === props.kbId)?.library_name || '当前经验库' }))]
+    emit('update:modelValue', writingRuleSelection(props.modelValue, selectionRules.value, props.templateId))
   } catch (err) {
     if (current !== epoch) return
-    if (!quiet) { rules.value = []; emit('update:modelValue', []); error.value = errorMessage(err) }
+    if (!quiet) { rules.value = []; selectionRules.value = []; emit('update:modelValue', []); error.value = errorMessage(err) }
   } finally { if (current === epoch) loading.value = false }
 }
 
 function toggle(id: string, checked: boolean) {
-  emit('update:modelValue', writingRuleSelection(checked ? [...selected.value, id] : selected.value.filter(item => item !== id), rules.value, props.templateId))
+  emit('update:modelValue', writingRuleSelection(checked ? [...selected.value, id] : selected.value.filter(item => item !== id), selectionRules.value, props.templateId))
 }
 
 function edit(rule?: api.WritingRule) {
@@ -275,7 +277,7 @@ async function rate(ruleId: string, rating: api.WritingRating) {
   finally { busy.value = false }
 }
 
-watch(() => props.templateId, () => emit('update:modelValue', writingRuleSelection(props.modelValue, rules.value, props.templateId)))
+watch(() => props.templateId, () => emit('update:modelValue', writingRuleSelection(props.modelValue, selectionRules.value, props.templateId)))
 watch(accepted, items => { if (!items.some(item => item.id === extractionProposal.value)) extractionProposal.value = items[0]?.id || '' }, { immediate: true })
 watch(usedProposals, items => { if (!items.some(item => item.id === feedbackProposal.value)) feedbackProposal.value = items[0]?.id || '' }, { immediate: true })
 watch(feedbackProposal, () => { if (visible.value) void loadFeedback() })
@@ -290,26 +292,25 @@ onBeforeUnmount(() => { epoch++; feedbackRequest++; activityRequest++; olderActi
 <template>
   <section class="writing-experience" aria-label="写作经验">
     <div class="section-heading"><h4>写作经验 <span v-if="selected.length">{{ selected.length }}/5</span></h4><t-button size="small" variant="text" :disabled="busy || disabled" @click="openManager('rules')">管理<span v-if="candidates.length"> · {{ candidates.length }} 待确认</span></t-button></div>
-    <p class="note">修改留痕 → 提炼候选 → 确认并勾选 → 后续复用。经验适用于当前研究稿资料集；仅显示来源仍可访问的经验。</p>
+    <div class="section-heading"><span class="note">{{ learningLoaded ? (learning.enabled ? '自动学习已开启' : '自动学习未开启') : '正在读取学习状态…' }}</span><t-button size="small" variant="text" :disabled="locked" @click="openManager('activity')">写作记录与学习</t-button></div>
     <p v-if="loading" class="note" role="status">正在加载经验…</p>
     <template v-else>
       <p v-if="!available.length" class="note">确认写作经验后，可在这里选用。</p>
       <label v-for="rule in available" :key="rule.id" class="rule-option" :title="rule.instruction">
         <input type="checkbox" :checked="selected.includes(rule.id)" :disabled="locked || !canEdit || (!selected.includes(rule.id) && selected.length >= 5)" @change="toggle(rule.id, ($event.target as HTMLInputElement).checked)" />
-        <span>{{ rule.name }}<small>{{ rule.instruction }}</small></span>
+        <span>{{ rule.name }}<small>{{ rule.library_name }} · {{ rule.instruction }}</small></span>
       </label>
       <p v-if="available.length" class="note">仅将勾选的经验用于本次修改。</p>
     </template>
-    <div class="learning-control"><label><input type="checkbox" :checked="learning.enabled" :disabled="locked || !canEdit || !learningLoaded || (!learning.enabled && !canGenerate)" aria-label="自动学习我的写作习惯" @change="configureLearning(($event.target as HTMLInputElement).checked)" /><span>自动学习我的写作习惯</span></label><p class="note">{{ learning.enabled ? '正文保存后在后台提炼候选，确认后再复用。' : '提示词和版本差异已自动记录，可按需提炼。' }}</p><p v-if="learning.enabled" class="note" role="status">{{ writingLearningStatus(learning.status) }}</p><p v-if="learning.last_error" class="panel-error" role="alert">自动提炼：{{ learning.last_error }}</p><t-button size="small" variant="text" :disabled="busy || disabled" @click="openManager('activity')">写作记录与学习</t-button></div>
+
     <p v-if="error && !visible" class="panel-error" role="alert">{{ error }} <button type="button" @click="refresh()">重新加载</button></p>
     <t-dialog :visible="visible" header="写作经验" width="min(840px, 94vw)" :footer="false" :close-on-overlay-click="!closeLocked && topExperienceDialog() === 'manager'" :close-on-esc-keydown="!closeLocked && topExperienceDialog() === 'manager'" @close="closeExperienceDialog('manager', $event.e)">
       <template #closeBtn><t-button size="small" variant="text" shape="square" aria-label="关闭写作经验" :disabled="closeLocked" @click.stop="closeExperienceDialog('manager')"><t-icon name="close" aria-hidden="true" /></t-button></template>
       <div class="experience-manager">
         <t-alert v-if="error" theme="error" :message="error" />
-        <p class="note">经验在当前研究稿资料集内共享。根据真实修改提炼，审阅后启用；事实和数据仍以引用来源为准。</p>
         <div class="status-tabs manager-sections" role="group" aria-label="写作经验管理视图"><button type="button" :class="{ active: managerSection === 'rules' }" :aria-pressed="managerSection === 'rules'" @click="managerSection = 'rules'">经验库</button><button type="button" :class="{ active: managerSection === 'activity' }" :aria-pressed="managerSection === 'activity'" @click="managerSection = 'activity'">写作记录与学习 · {{ events.length }}</button></div>
         <template v-if="managerSection === 'activity'">
-          <div class="learn-box"><label class="auto-learning-option"><input type="checkbox" :checked="learning.enabled" :disabled="locked || !canEdit || !learningLoaded || (!learning.enabled && !canGenerate)" aria-label="后台自动提炼候选经验" @change="configureLearning(($event.target as HTMLInputElement).checked)" /><span>后台自动提炼候选经验</span></label><p class="note">提交的真实提示词、AI 提案和每次保存的前后稿差异会自动记录。开启后，在保存正文或接受修改时学习；候选经验需要你确认，不会自动用于写作。</p><p class="note">当前状态：{{ learning.enabled ? writingLearningStatus(learning.status) : '自动提炼已关闭，继续记录写作过程' }}</p><p v-if="!canGenerate" class="note">请先在 AI 修订区选择可用模型，再开启自动提炼或按次提炼。</p><p v-if="learning.last_error" class="panel-error" role="alert">{{ learning.last_error }}</p><t-button v-if="learning.enabled && learning.model_id !== modelId && canGenerate && canEdit" size="small" variant="outline" :disabled="locked" @click="configureLearning(true)">改用当前选择的模型学习</t-button></div>
+          <div class="learn-box"><label class="auto-learning-option"><input type="checkbox" :checked="learning.enabled" :disabled="locked || !canEdit || !learningLoaded || (!learning.enabled && !canGenerate)" aria-label="后台自动提炼候选经验" @change="configureLearning(($event.target as HTMLInputElement).checked)" /><span>后台自动提炼候选经验</span></label><p class="note">保存正文或接受修改后自动提炼候选，确认后才能选用。</p><p class="note">当前状态：{{ learning.enabled ? writingLearningStatus(learning.status) : '自动提炼已关闭，继续记录写作过程' }}</p><p v-if="!canGenerate" class="note">请先在 AI 修订区选择可用模型，再开启自动提炼或按次提炼。</p><p v-if="learning.last_error" class="panel-error" role="alert">{{ learning.last_error }}</p><t-button v-if="learning.enabled && learning.model_id !== modelId && canGenerate && canEdit" size="small" variant="outline" :disabled="locked" @click="configureLearning(true)">改用当前选择的模型学习</t-button></div>
           <div class="section-heading"><h4>提示词与版本差异</h4><t-button size="small" variant="text" :disabled="locked || activityLoading" @click="refreshActivity()">刷新记录</t-button></div>
           <p v-if="activityLoading && !events.length" class="note" role="status">正在加载写作记录…</p><p v-else-if="!events.length" class="note empty">后续提交的提示词和保存的版本会自动出现在这里。已有版本记录仍可从编辑器查看。</p>
           <article v-for="event in events" :key="event.id" class="experience-card activity-card"><div class="card-heading"><strong>{{ writingEventName(event.kind) }}</strong><small>{{ eventTime(event.created_at) }}</small></div><p v-if="event.instruction" class="event-instruction">{{ event.instruction }}</p><p v-else class="note">{{ event.kind === 'save' ? '手工编辑保存，未提交 AI 提示词。' : event.kind === 'create' ? '建立文稿，尚未提交 AI 提示词。' : '未新增提示词，关联本次版本操作。' }}</p><div class="event-meta"><small>v{{ event.base_version }}<template v-if="event.result_version"> → v{{ event.result_version }}</template><template v-if="event.proposal_id"> · 提案 {{ event.proposal_id.slice(0, 8) }}</template></small><small v-if="event.learning_status" :class="{ 'panel-error': event.learning_status === 'failed' }">{{ writingLearningStatus(event.learning_status) }}</small></div><p v-if="event.error || event.learning_error" class="panel-error" role="alert">{{ event.error || event.learning_error }}</p><div class="actions"><t-button size="small" variant="text" :disabled="locked" @click="sourceEvent = event">查看提示词与差异</t-button><t-button v-if="canEdit && canExtractWritingEvent(event)" size="small" variant="outline" :disabled="locked || !canGenerate || ['queued', 'pending', 'running', 'processing'].includes(event.learning_status || '')" :loading="busy" @click="extractEvent(event)">{{ event.learning_status === 'failed' ? '重新提炼' : '提炼这次修改' }}</t-button></div></article>
@@ -336,6 +337,7 @@ onBeforeUnmount(() => { epoch++; feedbackRequest++; activityRequest++; olderActi
           </article>
         </section>
         </template>
+        <p class="app-page-note">写作记录保留提示词和版本差异。经验确认后可跨文稿选用；分享需从工作台另行发布。</p>
       </div>
     </t-dialog>
     <t-dialog :visible="formVisible" :header="editing ? '审阅并确认经验' : '添加候选经验'" width="min(560px, 94vw)" :close-on-overlay-click="!closeLocked && topExperienceDialog() === 'form'" :close-on-esc-keydown="!closeLocked && topExperienceDialog() === 'form'" :cancel-btn="{ disabled: closeLocked }" :confirm-btn="{ content: editing ? '确认启用' : '保存候选', loading: busy, disabled: locked || !formValid }" @close="closeExperienceDialog('form', $event.e)" @confirm="submit">

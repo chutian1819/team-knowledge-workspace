@@ -76,6 +76,7 @@ func NewWikiPageService(
 
 // CreatePage creates a new wiki page
 func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	protectWikiEvidenceMetadata(ctx, page, nil)
 	if err := guardResearchDraft(ctx, page); err != nil {
 		return nil, err
 	}
@@ -138,6 +139,7 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		return nil, err
 	}
 	stripWikiPageInlineChunkCitations(page)
+	protectWikiEvidenceMetadata(ctx, page, existing)
 
 	// ── Truncation choke point ────────────────
 	//
