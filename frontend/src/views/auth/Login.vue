@@ -390,7 +390,7 @@ const persistLoginResponse = async (response: any, skipRedirect = false) => {
   await authStore.refreshFromAuthMe()
   await nextTick()
   if (skipRedirect) return
-  router.replace(authStore.hasValidTenant ? '/platform/research' : '/onboarding/workspace')
+  router.replace(authStore.hasValidTenant ? '/platform/library' : '/onboarding/workspace')
 }
 
 const getBackendOIDCRedirectURI = () => `${window.location.origin}/api/v1/auth/oidc/callback`
@@ -457,7 +457,7 @@ const acceptAndEnter = async (token: string) => {
   } finally {
     loading.value = false
     await nextTick()
-    router.replace('/platform/research')
+    router.replace('/platform/library')
   }
 }
 
@@ -600,7 +600,7 @@ onMounted(async () => {
   }
 
   if (authStore.isLoggedIn) {
-    router.replace('/platform/research')
+    router.replace('/platform/library')
     return
   }
 

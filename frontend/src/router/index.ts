@@ -27,7 +27,7 @@ function isLiteSpaDefaultEntry(to: RouteLocationNormalized) {
   return (
     to.path === '/' ||
     to.path === '/platform' ||
-    to.path === '/platform/research' ||
+    to.path === '/platform/library' ||
     to.path === '/platform/knowledge-bases' ||
     to.name === 'knowledgeBaseList'
   )
@@ -48,7 +48,7 @@ const router = createRouter({
   routes: [
     {
       path: "/",
-      redirect: "/platform/research",
+      redirect: "/platform/library",
     },
     {
       path: "/login",
@@ -96,14 +96,38 @@ const router = createRouter({
     {
       path: "/platform",
       name: "Platform",
-      redirect: "/platform/research",
+      redirect: "/platform/library",
       component: () => import("../views/platform/index.vue"),
       meta: { requiresInit: true, requiresAuth: true },
       children: [
         {
+          path: "library",
+          name: "myLibrary",
+          component: () => import("../views/research/ResearchWorkspace.vue"),
+          props: { scope: "library" },
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
+          path: "projects",
+          name: "teamProjects",
+          component: () => import("../views/research/ResearchWorkspace.vue"),
+          props: { scope: "team" },
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: "organizations" }
+        },
+        {
+          path: "writing",
+          name: "writingWorkspace",
+          component: () => import("../views/research/WritingWorkspace.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
           path: "research",
           name: "researchWorkspace",
-          component: () => import("../views/research/ResearchWorkspace.vue"),
+          redirect: (to) => {
+            const query = { ...to.query }
+            delete query.section
+            return { path: to.query.section === "team" ? "/platform/projects" : "/platform/library", query }
+          },
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
@@ -119,7 +143,7 @@ const router = createRouter({
         {
           path: "knowledge-bases",
           name: "knowledgeBaseList",
-          component: () => import("../views/knowledge/KnowledgeBaseList.vue"),
+          redirect: (to) => ({ path: "/platform/library", query: to.query }),
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
@@ -134,7 +158,7 @@ const router = createRouter({
           redirect: (to) => {
             const q = to.query.q
             return {
-              path: '/platform/knowledge-bases',
+              path: '/platform/library',
               query: typeof q === 'string' ? { cmdk: q } : { cmdk: '' },
             }
           },
@@ -344,7 +368,7 @@ router.beforeEach(async (to, from, next) => {
       }
     }
     if (authStore.hasValidTenant) {
-      next('/platform/research')
+      next('/platform/library')
     } else {
       next()
     }
@@ -353,9 +377,9 @@ router.beforeEach(async (to, from, next) => {
 
   // 如果访问的是登录页面或初始化页面，直接放行
   if (to.meta.requiresAuth === false || to.meta.requiresInit === false) {
-    // 如果已登录用户访问登录页面，重定向到研究工作台
+    // 如果已登录用户访问登录页面，重定向到我的资料
     if (to.path === '/login' && authStore.isLoggedIn) {
-      next(authStore.hasValidTenant ? '/platform/research' : '/onboarding/workspace')
+      next(authStore.hasValidTenant ? '/platform/library' : '/onboarding/workspace')
       return
     }
     next()
@@ -407,7 +431,7 @@ router.beforeEach(async (to, from, next) => {
   const requiredCapability = to.meta.requiredCapability as DeploymentCapabilityKey | undefined
   if (requiredCapability && !deploymentCapabilities.isSupported(requiredCapability)) {
     MessagePlugin.warning(i18n.global.t('settings.capabilityUnavailable'))
-    next('/platform/research')
+    next('/platform/library')
     return
   }
 
@@ -417,7 +441,7 @@ router.beforeEach(async (to, from, next) => {
   // the bounce. This is UI-only; the server enforces the real check.
   if (to.meta.requiresSystemAdmin === true) {
     if (!authStore.isSystemAdmin) {
-      next('/platform/research')
+      next('/platform/library')
       return
     }
   }

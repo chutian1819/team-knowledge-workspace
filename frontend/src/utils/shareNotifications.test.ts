@@ -18,10 +18,14 @@ test('notifications deduplicate live grants, sort newest first and respect saved
 
 test('opening a share points to its existing authorized collection, with FAQ compatibility', () => {
   assert.deepEqual(sharedKnowledgeLocation(share('one')), {
-    path: '/platform/research', query: { section: 'team', kb: 'kb-one', project: 'project' },
+    path: '/platform/projects', query: { section: 'team', kb: 'kb-one', project: 'project' },
   })
   const faq = share('faq'); faq.knowledge_base.type = 'faq'
-  assert.deepEqual(sharedKnowledgeLocation(faq), { path: '/platform/knowledge-bases/kb-faq' })
+  assert.deepEqual(sharedKnowledgeLocation(faq), {
+    path: '/platform/knowledge-bases/kb-faq', query: { from: 'team' },
+  })
   const draft = share('draft'); draft.knowledge_base.wiki_config = { research_only: true }
-  assert.deepEqual(sharedKnowledgeLocation(draft), { path: '/platform/knowledge-bases/kb-draft', query: { tab: 'wiki' } })
+  assert.deepEqual(sharedKnowledgeLocation(draft), {
+    path: '/platform/knowledge-bases/kb-draft', query: { tab: 'wiki', from: 'writing' },
+  })
 })

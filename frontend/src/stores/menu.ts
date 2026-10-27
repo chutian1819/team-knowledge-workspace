@@ -2,6 +2,7 @@ import { reactive, ref, computed, watch } from 'vue'
 import { defineStore } from 'pinia'
 import i18n from '@/i18n'
 import type { QuestionOrigin } from '@/utils/questionOrigin'
+import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 
 type MenuChild = Record<string, any>
 
@@ -17,8 +18,11 @@ interface MenuItem {
 const createMenuChildren = () => reactive<MenuChild[]>([])
 
 export const useMenuStore = defineStore('menuStore', () => {
+  const capabilities = useDeploymentCapabilitiesStore()
   const menuArr = reactive<MenuItem[]>([
-    { title: '研究工作台', icon: 'organization', path: 'research' },
+    { title: '我的资料', icon: 'folder', path: 'library' },
+    { title: '团队项目', icon: 'usergroup', path: 'projects' },
+    { title: '写作工作台', icon: 'edit', path: 'writing' },
     {
       title: '',
       titleKey: 'menu.newChat',
@@ -55,7 +59,7 @@ export const useMenuStore = defineStore('menuStore', () => {
     }
   )
 
-  const visibleMenuArr = computed(() => menuArr)
+  const visibleMenuArr = computed(() => menuArr.filter(item => item.path !== 'projects' || capabilities.isSupported('organizations')))
 
   const chatMenuIndex = menuArr.findIndex(item => item.path === 'creatChat')
 

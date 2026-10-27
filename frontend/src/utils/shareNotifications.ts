@@ -10,7 +10,21 @@ export function shareNotificationItems(shares: SharedKnowledgeBase[], readIds: s
 }
 
 export function sharedKnowledgeLocation(item: SharedKnowledgeBase) {
-  return item.knowledge_base.type === 'faq' || item.knowledge_base.wiki_config?.research_only
-    ? { path: `/platform/knowledge-bases/${encodeURIComponent(item.knowledge_base.id)}`, ...(item.knowledge_base.wiki_config?.research_only ? { query: { tab: 'wiki' } } : {}) }
-    : { path: '/platform/research', query: { section: 'team', kb: item.knowledge_base.id, project: item.organization_id } }
+  const { id, type, wiki_config: wikiConfig } = item.knowledge_base
+  if (wikiConfig?.research_only) {
+    return {
+      path: `/platform/knowledge-bases/${encodeURIComponent(id)}`,
+      query: { tab: 'wiki', from: 'writing' },
+    }
+  }
+  if (type === 'faq') {
+    return {
+      path: `/platform/knowledge-bases/${encodeURIComponent(id)}`,
+      query: { from: 'team' },
+    }
+  }
+  return {
+    path: '/platform/projects',
+    query: { section: 'team', kb: id, project: item.organization_id },
+  }
 }

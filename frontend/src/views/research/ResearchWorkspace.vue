@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { createKnowledgeBase, listKnowledgeBases, listKnowledgeFiles, createKnowledgeFromURL, createManualKnowledge, uploadKnowledgeFile, updateKnowledgeMetadata, reparseKnowledge } from '@/api/knowledge-base'
@@ -11,26 +11,20 @@ import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB } from '@/utils'
 import { listModels, type ModelConfig } from '@/api/model'
 import { collectionCreationPayload } from './collectionCreation'
-import WritingJourneyHero from './WritingJourneyHero.vue'
-import type { WritingJourneyAction } from './writingJourney'
-const writingLibraryIntent = ref<'active' | 'candidate' | 'share'>('active')
-const WritingLibraryBrowser = defineAsyncComponent(() => import('./WritingLibraryBrowser.vue'))
-const writingLibraryVisible = ref(false)
-const writingLibraryBrowser = ref<InstanceType<typeof WritingLibraryBrowser> | null>(null)
-const ResearchDraftEditor = defineAsyncComponent(() => import('./ResearchDraftEditor.vue'))
 const KnowledgeDownloadDialog = defineAsyncComponent(() => import('../knowledge/components/KnowledgeDownloadDialog.vue'))
+const KBShareSettings = defineAsyncComponent(() => import('../knowledge/settings/KBShareSettings.vue'))
 import * as api from '@/api/research'
 import { sourceState as describeSourceState, quickNotePublishingReady, collectionSearchEnabled, collectionWikiEnabled, errorMessage, jobLabel, terminalJob, exactMemberIds, chatSourceScope, quickNotePayload, sourceVersionFilename, isCurrentAudience, completedShareSince, type SourceItem } from './workspaceState'
 import { collectSources, type ExistingSource } from './captureFlow'
 import { personalSourceBases, sectionSourceBases, resolveWorkspaceLocation, collectionDisplayName, type WorkspaceSection } from './workspaceNavigation'
 import { imageCaptureOverrides, imageRecognitionConfigured, isCaptureImage, type ImageCaptureMode } from './imageCapture'
+const props = withDefaults(defineProps<{ scope?: WorkspaceSection }>(), { scope: 'library' })
 const router = useRouter(); const route = useRoute(); const settings = useSettingsStore(); const auth = useAuthStore()
 const capabilities = useDeploymentCapabilitiesStore()
 const inboxId = ref('')
 const knowledgeBases = ref<any[]>([]); const organizations = ref<Organization[]>([]); const sharedBases = ref<any[]>([])
 const kbId = ref(typeof route.query.kb === 'string' ? route.query.kb : '')
-const section = ref<WorkspaceSection>(route.query.section === 'team' ? 'team' : 'library'); const tab = ref<'sources' | 'drafts'>('sources'); const draftVisited = ref(false)
-const lastSectionKb = new Map<WorkspaceSection, string>()
+const section = ref<WorkspaceSection>(props.scope)
 const sourceList = ref<SourceItem[]>([]); const selectedIds = ref<string[]>([])
 const total = ref(0); const page = ref(1); const query = ref(''); const busy = ref(''); const error = ref(''); const loading = ref(false); const resourcesLoading = ref(false)
 const captureMode = ref<'url' | 'file' | 'note'>('url'); const url = ref(''); const noteTitle = ref(''); const noteContent = ref(''); const provenance = ref('')
@@ -44,15 +38,15 @@ const fileInput = ref<HTMLInputElement | null>(null); const folderInput = ref<HT
 
 const captureJobs = ref<api.CaptureJob[]>([]); const showJobs = ref(false)
 const membersLoading = ref(false); let audienceRequest = 0
-const shareVisible = ref(false); const targetKb = ref(''); const organizationId = ref(''); const members = ref<OrganizationMember[]>([]); const confirmedAudience = ref(false); const shareKey = ref(''); const selectedProject = ref(typeof route.query.project === 'string' ? route.query.project : '')
+const shareVisible = ref(false); const wholeShareVisible = ref(false); const targetKb = ref(''); const organizationId = ref(''); const members = ref<OrganizationMember[]>([]); const confirmedAudience = ref(false); const shareKey = ref(''); const selectedProject = ref(props.scope === 'team' && typeof route.query.project === 'string' ? route.query.project : '')
 const activeKb = computed(() => knowledgeBases.value.find(kb => kb.id === kbId.value) || sharedBases.value.find(item => item.knowledge_base.id === kbId.value)?.knowledge_base)
-const allBases = computed(() => [...new Map([...sharedBases.value.map(item => ({ ...item.knowledge_base, research_permission: item.my_permission || item.permission })), ...knowledgeBases.value].map(kb => [kb.id, kb])).values()])
 const nativeBases = computed(() => personalSourceBases(knowledgeBases.value))
 const sectionBases = computed(() => sectionSourceBases(section.value, knowledgeBases.value, sharedBases.value, selectedProject.value, inboxId.value))
 const canCreateCollection = computed(() => auth.hasRole('contributor'))
 const canManageProjects = computed(() => auth.hasRole('admin') && capabilities.isSupported('organizations'))
 const isOwn = computed(() => knowledgeBases.value.some(kb => kb.id === kbId.value))
 const canWrite = computed(() => isOwn.value && auth.hasRole('contributor'))
+const canShareWhole = computed(() => canWrite.value && !!activeKb.value && activeKb.value.id !== inboxId.value && capabilities.isSupported('organizations'))
 const canDownloadOriginal = computed(() => (isOwn.value && auth.hasRole('contributor')) || sharedBases.value.some(item => item.knowledge_base.id === kbId.value && item.can_download === true))
 const inbox = computed(() => nativeBases.value.find(kb => kb.id === inboxId.value))
 const shareTargets = computed(() => nativeBases.value.filter(kb => kb.id !== kbId.value && kb.id !== inbox.value?.id))
@@ -64,10 +58,12 @@ const imageUploadBlocked = computed(() => selectedImageCount.value > 0 && imageC
 const selectionReady = computed(() => selectedIds.value.length > 0 && selectedIds.value.every(id => sourceList.value.some(item => item.id === id && sourceState(item).tone === 'success')))
 const selectedArchivedImages = computed(() => selectedIds.value.some(id => sourceList.value.some(item => item.id === id && item.parse_status === 'archived')))
 const allSelected = computed(() => sourceList.value.length > 0 && sourceList.value.every(item => selectedIds.value.includes(item.id)))
-const draftEditor = ref<InstanceType<typeof ResearchDraftEditor> | null>(null)
+const pageTitle = computed(() => section.value === 'team' ? '团队项目' : '我的资料')
+const pageIcon = computed(() => section.value === 'team' ? 'usergroup' : 'folder')
 const assetJobs = ref<api.ExportJob[]>([])
 const downloadDialogVisible = ref(false)
-watch(kbId, () => { downloadDialogVisible.value = false })
+watch(kbId, () => { downloadDialogVisible.value = false; wholeShareVisible.value = false })
+watch(wholeShareVisible, (visible, wasVisible) => { if (!visible && wasVisible) void loadResources() })
 const historyItem = ref<SourceItem | null>(null)
 const sourceVersions = ref<api.SourceVersion[]>([])
 const historyError = ref(''); const versionDownload = ref('')
@@ -77,20 +73,10 @@ let historyRequest = 0
 const liveJobs = computed(() => captureJobs.value.filter(job => !terminalJob(job.status)))
 const pageLoading = computed(() => loading.value || resourcesLoading.value)
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / 30)))
-const workspaceSections = computed(() => ([{ id: 'library', icon: 'folder', title: '我的资料' }, { id: 'team', icon: 'usergroup', title: '团队项目' }] as const).filter(item => item.id !== 'team' || capabilities.isSupported('organizations')))
 let pollTimer: ReturnType<typeof setTimeout> | undefined; let loadToken = 0; let disposed = false; let initialSectionResolved = false
-async function openWritingJourney(action: WritingJourneyAction) {
-  if (resourcesLoading.value || busy.value || draftEditor.value?.busy) return
-  if (action === 'learn') {
-    tab.value = 'drafts'; draftVisited.value = true
-    await nextTick()
-    document.getElementById('workspace-panel-drafts')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  } else if (action === 'reuse') {
-    await router.push({ path: '/platform/creatChat', query: { writing: 'choose' } })
-  } else {
-    writingLibraryIntent.value = action === 'review' ? 'candidate' : action === 'share' ? 'share' : 'active'
-    writingLibraryVisible.value = true
-  }
+function writeSources() {
+  if (!kbId.value || (selectedIds.value.length > 0 && !selectionReady.value)) return
+  void router.push({ path: '/platform/writing', query: { source_kb: kbId.value, knowledge_ids: selectedIds.value.length ? selectedIds.value.join(',') : undefined } })
 }
 function fail(err: unknown) { error.value = errorMessage(err) }
 function sourceState(item: SourceItem) { return describeSourceState(item, searchEnabled.value) }
@@ -107,12 +93,6 @@ function captureTabKey(event: KeyboardEvent) {
   captureMode.value = modes[event.key === 'Home' ? 0 : event.key === 'End' ? modes.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + modes.length) % modes.length]
   document.getElementById(`capture-tab-${captureMode.value}`)?.focus()
 }
-function contentTabKey(event: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-  event.preventDefault()
-  tab.value = event.key === 'Home' ? 'sources' : event.key === 'End' ? 'drafts' : tab.value === 'sources' ? 'drafts' : 'sources'
-  document.getElementById(`workspace-tab-${tab.value}`)?.focus()
-}
 async function loadResources() {
   error.value = ''; resourcesLoading.value = true
   const results = await Promise.allSettled([listKnowledgeBases(), listMyOrganizations(), listSharedKnowledgeBases(), api.getInbox()])
@@ -128,9 +108,12 @@ async function loadResources() {
     const found = projects.flatMap(result => result.status === 'fulfilled' && result.value.success ? result.value.data || [] : [])
     sharedBases.value = [...new Map([...sharedBases.value, ...found].map(item => [`${item.organization_id}:${item.knowledge_base.id}`, item])).values()]
   }
-  const location = resolveWorkspaceLocation(initialSectionResolved ? { section: section.value, kb: kbId.value, project: selectedProject.value } : route.query, knowledgeBases.value, sharedBases.value, inboxId.value)
+  const requestedLocation = initialSectionResolved
+    ? { section: props.scope, kb: kbId.value, project: selectedProject.value }
+    : { ...route.query, section: props.scope, project: props.scope === 'team' ? route.query.project : undefined }
+  const location = resolveWorkspaceLocation(requestedLocation, knowledgeBases.value, sharedBases.value, inboxId.value)
   initialSectionResolved = true
-  section.value = location.section; selectedProject.value = location.project; kbId.value = location.kb
+  section.value = props.scope; selectedProject.value = location.project; kbId.value = location.kb
   resourcesLoading.value = false
   syncLocation()
 }
@@ -172,7 +155,7 @@ async function tick() {
     const processing = sourceList.value.some(item => ['pending', 'queued', 'processing', 'running', 'parsing'].includes(item.parse_status || ''))
     const hadJobs = liveJobs.value.length > 0
     // Other members' uploads and replacements do not create jobs in this browser.
-    const sharedView = tab.value === 'sources' && !!kbId.value && (section.value === 'team' || !isOwn.value) && !busy.value
+    const sharedView = !!kbId.value && (section.value === 'team' || !isOwn.value) && !busy.value
     if (assetJobs.value.some(job => !terminalJob(job.status))) await refreshAssets()
     if (hadJobs) await loadJobs()
     if (processing || hadJobs || sharedView) {
@@ -182,27 +165,9 @@ async function tick() {
   }
   if (!disposed) pollTimer = setTimeout(tick, 5000)
 }
-async function setupInbox() {
-  if (!canCreateCollection.value || busy.value) return
-  busy.value = 'inbox'; error.value = ''
-  try { const response = await api.ensureInbox(); await loadResources(); kbId.value = response.data.id; section.value = 'library'; captureVisible.value = true; syncLocation(); await loadSources() }
-  catch (err) { fail(err) } finally { busy.value = '' }
-}
-function changeSection(value: WorkspaceSection) {
-  if (value === section.value) return
-  if (busy.value || draftEditor.value?.busy) return
-  if (draftEditor.value?.dirty && !window.confirm('研究稿有未保存修改，切换后将丢弃。是否继续？')) return
-  initialSectionResolved = true
-  lastSectionKb.set(section.value, kbId.value)
-  const location = resolveWorkspaceLocation({ section: value, kb: lastSectionKb.get(value), project: selectedProject.value }, knowledgeBases.value, sharedBases.value, inboxId.value)
-  section.value = value
-  selectedProject.value = location.project
-  kbId.value = location.kb
-  syncLocation()
-}
-function chooseProject(id: string) { if (busy.value || draftEditor.value?.busy) return; if (draftEditor.value?.dirty && !window.confirm('研究稿有未保存修改，切换后将丢弃。是否继续？')) return; selectedProject.value = selectedProject.value === id ? '' : id; kbId.value = sectionBases.value[0]?.id || ''; syncLocation() }
+function chooseProject(id: string) { if (busy.value) return; selectedProject.value = selectedProject.value === id ? '' : id; kbId.value = sectionBases.value[0]?.id || ''; syncLocation() }
 function syncLocation() {
-  if (!initialSectionResolved || route.name !== 'researchWorkspace') return
+  if (!initialSectionResolved || !['myLibrary', 'teamProjects'].includes(String(route.name || ''))) return
   if (route.query.section === section.value && (route.query.kb || '') === kbId.value && (route.query.project || '') === selectedProject.value) return
   void router.replace({ query: { ...route.query, section: section.value, kb: kbId.value || undefined, project: selectedProject.value || undefined } })
 }
@@ -270,7 +235,7 @@ async function retryJob(job: api.CaptureJob) {
 }
 function selectSource(id: string) { selectedIds.value = selectedIds.value.includes(id) ? selectedIds.value.filter(item => item !== id) : [...selectedIds.value, id] }
 function toggleAll() { selectedIds.value = allSelected.value ? [] : sourceList.value.map(item => item.id) }
-function openSource(item: SourceItem) { router.push({ path: `/platform/knowledge-bases/${encodeURIComponent(item.knowledge_base_id || kbId.value)}`, query: { knowledge_id: item.id } }) }
+function openSource(item: SourceItem) { router.push({ path: `/platform/knowledge-bases/${encodeURIComponent(item.knowledge_base_id || kbId.value)}`, query: { knowledge_id: item.id, from: section.value } }) }
 function askSources() {
   if (!kbId.value || (selectedIds.value.length > 0 && !selectionReady.value)) return
   const scope = chatSourceScope(kbId.value, selectedIds.value)
@@ -386,20 +351,15 @@ watch(createKbVisible, visible => {
 })
 
 async function refresh() { await loadResources(); await Promise.allSettled([loadSources(), loadJobs(), loadAssetJobs()]) }
-watch(kbId, async () => { existingSources.value = []; sourceList.value = []; total.value = 0; selectedIds.value = []; page.value = 1; query.value = ''; captureJobs.value = []; assetJobs.value = []; historyRequest++; historyItem.value = null; sourceVersions.value = []; replacementFile.value = null; draftVisited.value = false; tab.value = 'sources'; error.value = ''; syncLocation(); await Promise.allSettled([loadSources(), loadJobs(), loadAssetJobs()]) })
-watch(tab, value => { if (value === 'drafts') draftVisited.value = true })
+watch(kbId, async () => { existingSources.value = []; sourceList.value = []; total.value = 0; selectedIds.value = []; page.value = 1; query.value = ''; captureJobs.value = []; assetJobs.value = []; historyRequest++; historyItem.value = null; sourceVersions.value = []; replacementFile.value = null; error.value = ''; syncLocation(); await Promise.allSettled([loadSources(), loadJobs(), loadAssetJobs()]) })
 watch(organizationId, fetchMembers)
 watch([targetKb, organizationId, () => selectedIds.value.join(',')], () => { confirmedAudience.value = false; shareKey.value = crypto.randomUUID() })
-onBeforeRouteUpdate(to => {
-  const location = resolveWorkspaceLocation(to.query, knowledgeBases.value, sharedBases.value, inboxId.value)
-  if (location.kb === kbId.value && location.section === section.value && location.project === selectedProject.value) return true
-  if (busy.value || draftEditor.value?.busy) return false
-  return !draftEditor.value?.dirty || window.confirm('研究稿有未保存修改，切换后将丢弃。是否继续？')
-})
-watch(() => [route.query.kb, route.query.section, route.query.project], () => {
-  if (!initialSectionResolved || route.name !== 'researchWorkspace') return
-  const location = resolveWorkspaceLocation(route.query, knowledgeBases.value, sharedBases.value, inboxId.value)
-  section.value = location.section; selectedProject.value = location.project; kbId.value = location.kb
+onBeforeRouteUpdate(() => !busy.value)
+watch(() => [props.scope, route.query.kb, route.query.project], () => {
+  if (!initialSectionResolved || !['myLibrary', 'teamProjects'].includes(String(route.name || ''))) return
+  section.value = props.scope
+  const location = resolveWorkspaceLocation({ ...route.query, section: props.scope, project: props.scope === 'team' ? route.query.project : undefined }, knowledgeBases.value, sharedBases.value, inboxId.value)
+  selectedProject.value = location.project; kbId.value = location.kb
 })
 onMounted(async () => { await refresh(); pollTimer = setTimeout(tick, 5000) })
 onBeforeUnmount(() => { disposed = true; loadToken++; if (pollTimer) clearTimeout(pollTimer) })
@@ -409,26 +369,17 @@ onBeforeUnmount(() => { disposed = true; loadToken++; if (pollTimer) clearTimeou
   <main class="research-shell">
     <header class="workspace-header">
       <div class="identity">
-        <span class="identity-mark" aria-hidden="true"><t-icon name="layers" size="22px" /></span>
-        <div><h1>研究工作台</h1></div>
+        <span class="identity-mark" aria-hidden="true"><t-icon :name="pageIcon" size="22px" /></span>
+        <div><h1>{{ pageTitle }}</h1><p v-if="section === 'library'">收集、整理和使用你的个人知识库</p><p v-else>查看项目共享知识库，与团队协作使用</p></div>
       </div>
-
+      <t-button v-if="section === 'team' && canManageProjects" variant="outline" @click="router.push('/platform/organizations')"><t-icon name="setting" />管理项目</t-button>
     </header>
-    <nav class="workspace-nav" aria-label="工作区">
-      <button v-for="item in workspaceSections" :key="item.id" type="button" :class="{ active: section === item.id }" :aria-pressed="section === item.id" :disabled="!!busy || !!draftEditor?.busy" @click="changeSection(item.id)">
-        <t-icon :name="item.icon" aria-hidden="true" />{{ item.title }}
-      </button>
-    </nav>
-
-
     <div class="workspace-body">
-    <WritingJourneyHero :disabled="resourcesLoading || !!busy || !!draftEditor?.busy" :sharing-enabled="capabilities.isSupported('organizations')" @action="openWritingJourney" />
-    <t-dialog :visible="writingLibraryVisible" header="写作经验库" width="min(960px, 94vw)" :footer="false" :close-on-overlay-click="false" :close-on-esc-keydown="!writingLibraryBrowser?.closeLocked" @close="!writingLibraryBrowser?.closeLocked && (writingLibraryVisible = false)"><template #closeBtn><t-button variant="text" shape="square" aria-label="关闭写作经验库" :disabled="writingLibraryBrowser?.closeLocked" @click="writingLibraryVisible = false"><t-icon name="close" /></t-button></template><WritingLibraryBrowser v-if="writingLibraryVisible" ref="writingLibraryBrowser" :initial-view="writingLibraryIntent" /></t-dialog>
       <t-alert v-if="error" class="page-alert" theme="error" :message="error" close @close="error = ''" />
       <section v-if="section === 'team'" class="team-section">
-        <div class="section-heading"><div><h2>团队项目</h2></div><t-button v-if="canManageProjects" variant="outline" @click="router.push('/platform/organizations')">管理项目<t-icon name="chevron-right" /></t-button></div>
+        <div class="section-heading"><div><h2>选择项目</h2></div></div>
         <div class="project-grid">
-          <button v-for="project in organizations" :key="project.id" type="button" :class="{ active: selectedProject === project.id }" :aria-pressed="selectedProject === project.id" :disabled="!!busy || !!draftEditor?.busy" @click="chooseProject(project.id)">
+          <button v-for="project in organizations" :key="project.id" type="button" :class="{ active: selectedProject === project.id }" :aria-pressed="selectedProject === project.id" :disabled="!!busy" @click="chooseProject(project.id)">
             <span class="project-initial" aria-hidden="true">{{ project.name.slice(0, 1) }}</span><span class="project-copy"><strong>{{ project.name }}</strong><small>{{ project.member_count || 0 }} 位成员 · {{ sharedBases.filter(item => item.organization_id === project.id).length }} 个资料集</small></span><t-icon v-if="selectedProject === project.id" name="check-circle-filled" class="project-check" />
           </button>
           <div v-if="!organizations.length && !resourcesLoading" class="empty-project"><div><h3>暂无团队项目</h3><p>{{ canManageProjects ? '创建项目后，可邀请成员并共享资料。' : '加入项目后，即可查看成员共享的资料。' }}</p></div><t-button v-if="canManageProjects" variant="outline" @click="router.push('/platform/organizations')">创建项目</t-button></div>
@@ -440,23 +391,19 @@ onBeforeUnmount(() => { disposed = true; loadToken++; if (pollTimer) clearTimeou
         <div class="dataset-title">
           <t-icon name="folder-open" size="20px" aria-hidden="true" />
           <strong v-if="sectionBases.length === 1">{{ collectionDisplayName(sectionBases[0], inboxId) }}</strong>
-          <t-select v-else v-model="kbId" class="dataset-select" :disabled="!!busy || !!draftEditor?.busy || draftEditor?.dirty" :aria-label="section === 'team' ? '项目共享资料集' : '当前资料集'" :placeholder="section === 'team' ? '选择项目资料集' : '选择资料集'">
+          <t-select v-else v-model="kbId" class="dataset-select" :disabled="!!busy" :aria-label="section === 'team' ? '项目共享资料集' : '当前资料集'" :placeholder="section === 'team' ? '选择项目资料集' : '选择资料集'">
             <t-option v-for="kb in sectionBases" :key="kb.id" :value="kb.id" :label="collectionDisplayName(kb, inboxId)" />
           </t-select>
-          <span v-if="activeKb" class="dataset-permission"><t-icon :name="isOwn ? 'lock-on' : 'usergroup'" />{{ isOwn ? '个人资料集' : '团队共享' }}</span>
+          <span v-if="activeKb" class="dataset-permission"><t-icon :name="isOwn ? (activeKb.share_count ? 'share' : 'lock-on') : 'usergroup'" />{{ isOwn ? (activeKb.share_count ? '我的资料集 · 已共享' : '个人资料集') : '团队共享' }}</span>
         </div>
-        <div class="row"><t-button v-if="canCreateCollection && section === 'library'" variant="text" :disabled="!!busy || !!draftEditor?.busy || draftEditor?.dirty" @click="createKbVisible = true"><t-icon name="add" />新建资料集</t-button><t-button variant="text" :loading="pageLoading" :disabled="!!busy || !!draftEditor?.busy" @click="refresh"><t-icon name="refresh" />刷新</t-button></div>
+        <div class="row"><t-button v-if="canShareWhole" variant="outline" :disabled="!!busy" title="团队与个人页面访问同一资料集，后续新增资料自动可见" @click="wholeShareVisible = true"><t-icon name="share" />共享整个资料集</t-button><t-button v-if="canCreateCollection && section === 'library'" variant="text" :disabled="!!busy" @click="createKbVisible = true"><t-icon name="add" />新建资料集</t-button><t-button variant="text" :loading="pageLoading" :disabled="!!busy" @click="refresh"><t-icon name="refresh" />刷新</t-button></div>
       </div>
 
       <template v-if="kbId">
         <div class="content-nav">
-          <div class="content-tabs" role="tablist" aria-label="资料集内容" @keydown="contentTabKey">
-            <button id="workspace-tab-sources" type="button" role="tab" aria-controls="workspace-panel-sources" :aria-selected="tab === 'sources'" :tabindex="tab === 'sources' ? 0 : -1" :class="{ active: tab === 'sources' }" @click="tab = 'sources'">资料<span>{{ total }}</span></button>
-            <button id="workspace-tab-drafts" type="button" role="tab" aria-controls="workspace-panel-drafts" :aria-selected="tab === 'drafts'" :tabindex="tab === 'drafts' ? 0 : -1" :class="{ active: tab === 'drafts' }" @click="tab = 'drafts'">研究稿</button>
-          </div>
-          <div class="content-links"><t-button v-if="wikiEnabled" variant="text" size="small" @click="router.push(`/platform/knowledge-bases/${kbId}?tab=wiki`)">知识整理<t-icon name="chevron-right" /></t-button><t-button variant="text" size="small" @click="router.push(`/platform/knowledge-bases/${kbId}`)">管理资料<t-icon name="chevron-right" /></t-button></div>
+          <div class="content-links"><t-button v-if="wikiEnabled" variant="text" size="small" @click="router.push({ path: `/platform/knowledge-bases/${kbId}`, query: { tab: 'wiki', from: section } })">Wiki／知识整理<t-icon name="chevron-right" /></t-button><t-button v-if="wikiEnabled" variant="text" size="small" @click="router.push({ path: `/platform/knowledge-bases/${kbId}`, query: { tab: 'graph', from: section } })">知识图谱<t-icon name="chevron-right" /></t-button><t-button variant="text" size="small" @click="router.push({ path: `/platform/knowledge-bases/${kbId}`, query: { from: section } })">管理资料<t-icon name="chevron-right" /></t-button></div>
         </div>
-        <div id="workspace-panel-sources" v-show="tab === 'sources'" role="tabpanel" aria-labelledby="workspace-tab-sources">
+        <div id="workspace-panel-sources">
           <div class="sources-toolbar"><div class="sources-title"><h2>全部资料</h2><span class="muted">{{ total }} 份</span></div><div class="source-controls"><t-button v-if="canWrite" :aria-expanded="captureVisible" aria-controls="capture-form" :disabled="!!busy" @click="captureVisible = !captureVisible"><t-icon name="add" />添加资料</t-button><t-input v-if="total || query" v-model="query" class="source-search" placeholder="搜索资料名称" aria-label="搜索资料" clearable @enter="searchSources" @clear="searchSources"><template #suffix-icon><button type="button" class="search-button" aria-label="搜索" @click="searchSources"><t-icon name="search" /></button></template></t-input><t-button v-if="isOwn && captureJobs.length" variant="text" :aria-expanded="showJobs" aria-controls="capture-jobs" @click="showJobs = !showJobs"><t-icon name="time" />处理记录<span v-if="liveJobs.length" class="job-count">{{ liveJobs.length }}</span></t-button></div></div>
           <section v-if="canWrite" v-show="captureVisible" id="capture-form" class="capture-card" :class="{ dragging }" aria-label="添加资料" @dragover.prevent="dragging = !busy" @dragleave.self="dragging = false" @drop.prevent="dropped">
             <div class="capture-heading">
@@ -487,7 +434,7 @@ onBeforeUnmount(() => { disposed = true; loadToken++; if (pollTimer) clearTimeou
 
           <t-alert v-if="activeKb && !searchEnabled" theme="info" class="model-alert" message="当前资料集未启用检索索引。仍可保存、解析资料，并选择资料撰写研究稿；整库检索问答需先启用索引。" />
           <section v-if="showJobs" id="capture-jobs" class="jobs-panel"><div class="panel-title"><h3>处理记录</h3><t-button size="small" variant="text" :disabled="!!busy" @click="loadJobs">刷新记录</t-button></div><p v-if="!captureJobs.length" class="muted">暂无共享处理记录。</p><details v-for="job in captureJobs" :key="job.id"><summary><span>{{ job.kind === 'share' ? '项目共享' : '书签导入' }}</span><span>{{ jobLabel(job.status) }} · {{ job.completed }}/{{ job.total }}<span v-if="job.failed"> · {{ job.failed }} 项失败</span></span></summary><div v-for="(item, index) in job.items" :key="index" class="job-item"><span>{{ item.title || item.url || item.knowledge_id }}</span><span :class="{ danger: item.status === 'failed' }">{{ jobLabel(item.status) }}</span><small v-if="item.error">{{ item.error }}</small></div><t-button v-if="job.status === 'failed' || job.status === 'partial'" size="small" variant="outline" :disabled="!!busy" :loading="busy === `retry:${job.id}`" @click="retryJob(job)">重试失败项</t-button></details></section>
-          <div v-if="selectedIds.length" class="selection-bar" aria-live="polite"><div><strong>已选择 {{ selectedIds.length }} 份</strong><span v-if="selectedArchivedImages" class="muted">已选原图尚未识别；请取消选择，或到原文详情配置视觉识别后再用于写作。</span><span v-else-if="!selectionReady" class="muted">部分资料尚未完成处理，请查看状态</span></div><div class="row"><t-button variant="outline" size="small" :disabled="!selectionReady" @click="askSources">资料问答</t-button><t-button v-if="canDownloadOriginal" variant="outline" size="small" @click="exportAssets">下载所选</t-button><t-button v-if="canCreateCollection" variant="outline" size="small" :disabled="!selectionReady" @click="tab = 'drafts'">写研究稿</t-button><t-button v-if="canWrite && capabilities.isSupported('organizations')" size="small" :disabled="!!busy || !selectionReady" @click="openShare">共享给项目</t-button><t-button size="small" variant="text" @click="selectedIds = []">取消选择</t-button></div></div>
+          <div v-if="selectedIds.length" class="selection-bar" aria-live="polite"><div><strong>已选择 {{ selectedIds.length }} 份</strong><span v-if="selectedArchivedImages" class="muted">已选原图尚未识别；请取消选择，或到原文详情配置视觉识别后再用于写作。</span><span v-else-if="!selectionReady" class="muted">部分资料尚未完成处理，请查看状态</span></div><div class="row"><t-button variant="outline" size="small" :disabled="!selectionReady" @click="askSources">资料问答</t-button><t-button v-if="canDownloadOriginal" variant="outline" size="small" @click="exportAssets">下载所选</t-button><t-button v-if="canCreateCollection" variant="outline" size="small" :disabled="!selectionReady" @click="writeSources">写研究稿</t-button><t-button v-if="canWrite && capabilities.isSupported('organizations')" size="small" :disabled="!!busy || !selectionReady" title="仅移动并共享本次所选资料，不包含以后新增资料" @click="openShare">共享所选资料</t-button><t-button size="small" variant="text" @click="selectedIds = []">取消选择</t-button></div></div>
 
           <div class="source-table" :aria-busy="pageLoading">
             <div v-if="sourceList.length" class="source-table-head"><t-checkbox :checked="allSelected" :disabled="!sourceList.length || loading" :indeterminate="selectedIds.length > 0 && !allSelected" aria-label="选择当前页所有资料" @change="toggleAll" /><span>名称与来源</span><span class="status-heading">处理状态</span><span class="date-heading">保存时间</span><span class="action-heading">操作</span></div>
@@ -504,15 +451,17 @@ onBeforeUnmount(() => { disposed = true; loadToken++; if (pollTimer) clearTimeou
           <section v-if="assetJobs.length" class="jobs-panel"><div v-for="job in assetJobs" :key="job.id" class="asset-row"><span>资料集归档 · {{ jobLabel(job.status) }}</span><span v-if="job.error" class="danger">{{ job.error }}</span><t-button v-if="job.status === 'ready'" variant="text" @click="downloadAssets(job)">下载 ZIP</t-button><t-button v-else-if="job.status === 'failed'" variant="text" :disabled="!!busy" @click="exportAssets">重试</t-button><t-button v-else variant="text" @click="refreshAssets">刷新状态</t-button></div></section>
           <div v-if="total" class="list-footer"><div class="list-actions"><t-button v-if="!selectedIds.length" variant="text" :disabled="!total" @click="askSources"><t-icon name="chat" />{{ selectedIds.length ? '所选资料问答' : '资料集问答' }}</t-button><t-button v-if="canDownloadOriginal" size="small" variant="outline" :disabled="!total" @click="exportAssets"><t-icon name="download" />下载资料</t-button></div><div v-if="pageCount > 1" class="pagination" aria-label="资料分页"><span>第 {{ page }} / {{ pageCount }} 页</span><t-button size="small" variant="outline" :disabled="page <= 1 || loading" aria-label="上一页资料" @click="page--; loadSources()"><t-icon name="chevron-left" /></t-button><t-button size="small" variant="outline" :disabled="page >= pageCount || loading" aria-label="下一页资料" @click="page++; loadSources()"><t-icon name="chevron-right" /></t-button></div></div>
         </div>
-        <div id="workspace-panel-drafts" v-show="tab === 'drafts'" role="tabpanel" aria-labelledby="workspace-tab-drafts"><ResearchDraftEditor v-if="draftVisited" ref="draftEditor" :key="kbId" :source-kb-id="kbId" :selected-ids="selectedIds" :knowledge-bases="allBases" @refresh="loadResources" /></div>
       </template>
-      <section v-else-if="tab !== 'drafts'" class="source-empty empty-workspace" role="status"><t-loading v-if="pageLoading" text="正在加载资料集" /><template v-else><span class="empty-icon"><t-icon name="folder" size="28px" /></span><h3>{{ section === 'team' ? '暂无共享资料集' : '暂无资料集' }}</h3><p>{{ section === 'team' ? '项目成员共享资料后，即可在此查看。' : '保存网页、文件和笔记，之后可按主题整理。' }}</p><t-button v-if="section !== 'team' && canCreateCollection" :loading="busy === 'inbox'" :disabled="!!busy" @click="setupInbox">开始添加资料</t-button></template></section>
-      <div v-else id="workspace-panel-drafts"><ResearchDraftEditor v-if="draftVisited" ref="draftEditor" :key="kbId" :source-kb-id="kbId" :selected-ids="selectedIds" :knowledge-bases="allBases" @refresh="loadResources" /></div>
+      <section v-else class="source-empty empty-workspace" role="status"><t-loading v-if="pageLoading" text="正在加载资料集" /><template v-else><span class="empty-icon"><t-icon name="folder" size="28px" /></span><h3>{{ section === 'team' ? '暂无共享资料集' : '暂无资料集' }}</h3><p>{{ section === 'team' ? '项目成员共享资料后，即可在此查看。' : '保存网页、文件和笔记，之后可按主题整理。' }}</p><t-button v-if="section !== 'team' && canCreateCollection" :disabled="!!busy" @click="createKbVisible = true"><t-icon name="add" />新建资料集</t-button></template></section>
     </div>
 
     <KnowledgeDownloadDialog v-if="canDownloadOriginal" v-model:visible="downloadDialogVisible" :kb-id="kbId" :ids="selectedIds" />
-    <t-dialog v-model:visible="shareVisible" header="共享资料到项目" width="min(620px, calc(100vw - 32px))" :confirm-btn="{ content: '确认共享', loading: busy === 'share', disabled: !confirmedAudience || !targetKb || !members.length || membersLoading || !!busy }" @confirm="share">
-      <div class="share-form"><t-alert v-if="error" theme="error" :message="error" /><p class="muted">{{ selectedIds.length }} 份资料将移动到目标资料集。共享后，项目成员可查看这些资料及后续更新。</p><label>接收项目<t-select :disabled="!!busy" v-model="organizationId" aria-label="接收项目" placeholder="选择项目"><t-option v-for="org in organizations" :key="org.id" :value="org.id" :label="org.name" /></t-select></label><label>目标资料集<t-select :disabled="!!busy" v-model="targetKb" aria-label="目标资料集" placeholder="选择共享资料集"><t-option v-for="kb in shareTargets" :key="kb.id" :value="kb.id" :label="collectionDisplayName(kb, inboxId)" /></t-select></label><t-button variant="text" @click="createKbVisible = true"><t-icon name="add" />新建共享资料集</t-button><div class="audience"><strong>可访问的项目成员</strong><t-loading v-if="membersLoading" text="正在加载成员" /><div v-for="member in members" :key="member.id" class="audience-member"><span class="member-avatar">{{ (member.username || member.tenant_name || '?').slice(0, 1) }}</span><span>{{ member.username || member.tenant_name }}<small>{{ member.tenant_name }}</small></span><span class="muted">只读</span></div><p v-if="!members.length && !membersLoading" class="muted">{{ organizationId ? '暂无可共享成员，请检查项目成员设置。' : '选择项目后显示成员名单。' }}</p></div><t-checkbox :disabled="membersLoading || !members.length || !!busy" v-model="confirmedAudience">确认共享给以上全部成员</t-checkbox><p class="muted">如需仅向部分成员共享，请创建只包含这些成员的项目。</p><t-button v-if="canManageProjects" variant="text" @click="router.push('/platform/organizations')">管理项目成员<t-icon name="chevron-right" /></t-button></div>
+    <t-dialog v-model:visible="wholeShareVisible" header="共享整个资料集" width="min(900px, 94vw)" :footer="false">
+      <t-alert theme="info" message="个人与团队页面访问同一资料集。此后新增或更新的资料会按解析状态自动对团队可见，不会创建副本。" />
+      <KBShareSettings v-if="wholeShareVisible" :kb-id="kbId" :can-share="canShareWhole" />
+    </t-dialog>
+    <t-dialog v-model:visible="shareVisible" header="共享所选资料到项目" width="min(620px, calc(100vw - 32px))" :confirm-btn="{ content: '确认移动并共享', loading: busy === 'share', disabled: !confirmedAudience || !targetKb || !members.length || membersLoading || !!busy }" @confirm="share">
+      <div class="share-form"><t-alert v-if="error" theme="error" :message="error" /><t-alert theme="warning" message="仅处理本次所选资料，不包含原资料集以后新增的资料。若需要持续共享整个资料集，请使用“共享整个资料集”。" /><p class="muted">{{ selectedIds.length }} 份资料将移动到目标资料集。移动后仍保留同一资料记录，项目成员可查看这些资料及后续更新。</p><label>接收项目<t-select :disabled="!!busy" v-model="organizationId" aria-label="接收项目" placeholder="选择项目"><t-option v-for="org in organizations" :key="org.id" :value="org.id" :label="org.name" /></t-select></label><label>目标资料集<t-select :disabled="!!busy" v-model="targetKb" aria-label="目标资料集" placeholder="选择共享资料集"><t-option v-for="kb in shareTargets" :key="kb.id" :value="kb.id" :label="collectionDisplayName(kb, inboxId)" /></t-select></label><t-button variant="text" @click="createKbVisible = true"><t-icon name="add" />新建共享资料集</t-button><div class="audience"><strong>可访问的项目成员</strong><t-loading v-if="membersLoading" text="正在加载成员" /><div v-for="member in members" :key="member.id" class="audience-member"><span class="member-avatar">{{ (member.username || member.tenant_name || '?').slice(0, 1) }}</span><span>{{ member.username || member.tenant_name }}<small>{{ member.tenant_name }}</small></span><span class="muted">只读</span></div><p v-if="!members.length && !membersLoading" class="muted">{{ organizationId ? '暂无可共享成员，请检查项目成员设置。' : '选择项目后显示成员名单。' }}</p></div><t-checkbox :disabled="membersLoading || !members.length || !!busy" v-model="confirmedAudience">确认移动并共享给以上全部成员</t-checkbox><p class="muted">如需仅向部分成员共享，请创建只包含这些成员的项目。</p><t-button v-if="canManageProjects" variant="text" @click="router.push('/platform/organizations')">管理项目成员<t-icon name="chevron-right" /></t-button></div>
     </t-dialog>
     <t-dialog :visible="!!historyItem" :header="historyItem ? `来源记录 · ${displayName(historyItem)}` : '来源记录'" width="min(680px, calc(100vw - 32px))" :footer="false" :close-btn="busy !== 'replace-source'" :close-on-overlay-click="busy !== 'replace-source'" :close-on-esc-keydown="busy !== 'replace-source'" @close="closeHistory">
       <div class="source-history"><p v-if="!canDownloadOriginal" class="muted">当前可查看版本信息、正文和网页快照。下载历史原件需要资料集下载权限。</p><t-alert v-if="historyError" theme="error" :message="historyError" />

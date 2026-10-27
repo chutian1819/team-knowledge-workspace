@@ -317,7 +317,7 @@ onBeforeUnmount(() => { generation++; sourceRequest++; createRulesRequest++; if 
           </button>
           <p v-if="!drafts.length && !busy" class="muted empty-list">暂无研究稿</p>
         </div>
-        <t-button class="list-settings" variant="text" size="small" @click="router.push(`/platform/knowledge-bases/${draftKbId}`)"><template #icon><t-icon name="setting" /></template>资料集与共享</t-button>
+        <t-button class="list-settings" variant="text" size="small" @click="router.push({ path: `/platform/knowledge-bases/${draftKbId}`, query: { from: 'writing' } })"><template #icon><t-icon name="setting" /></template>资料集与共享</t-button>
       </aside>
       <div v-if="busy === 'load'" class="draft-loading" role="status" aria-live="polite"><t-loading size="small" /><span>正在加载研究稿</span></div>
       <div v-else-if="draft" class="editor-area">

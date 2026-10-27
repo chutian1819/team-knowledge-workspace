@@ -3,7 +3,7 @@
         @keydown.esc="uiStore.mobileSidebarExpanded = false">
         <!-- 展开时：Logo + 搜索/折叠按钮同行 -->
         <div class="logo_row" v-if="!uiStore.sidebarCompact">
-            <button type="button" class="logo_box" aria-label="WeKnora" @click="router.push('/platform/research')">
+            <button type="button" class="logo_box" aria-label="WeKnora" @click="router.push('/platform/library')">
                 <img class="logo" src="@/assets/img/weknora.png" alt="WeKnora">
                 <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
             </button>
@@ -88,7 +88,7 @@
                         :class="['menu_item', item.childrenPath && item.childrenPath == currentpath ? 'menu_item_c_active' : isMenuItemActive(item.path) ? 'menu_item_active' : '']">
                         <div class="menu_item-box">
                             <div class="menu_icon" :class="`menu_icon--${item.icon}`">
-                                <t-icon v-if="item.path === 'research'" name="layers" size="18px" />
+                                <t-icon v-if="['library', 'projects', 'writing'].includes(item.path)" :name="item.icon" size="18px" />
                                 <img v-else class="icon"
                                     :src="getImgSrc(item.icon == 'zhishiku' ? knowledgeIcon : item.icon == 'agent' ? agentIcon : item.icon == 'artifact' ? artifactIcon : item.icon == 'toolbox' ? toolboxIcon : item.icon == 'organization' ? organizationIcon : item.icon == 'logout' ? logoutIcon : item.icon == 'setting' ? settingIcon : prefixIcon)"
                                     alt="">
@@ -404,14 +404,16 @@ const isInOrganizationList = computed<boolean>(() => route.name === 'organizatio
 // 统一的菜单项激活状态判断
 const isMenuItemActive = (itemPath: string): boolean => {
     const currentRoute = route.name;
+    const detailRoutes = ['knowledgeBaseDetail', 'knowledgeBaseSettings'];
+    const detailSection = String(route.query.from || 'library');
 
     switch (itemPath) {
-        case 'research':
-            return ['researchWorkspace', 'knowledgeBaseList', 'knowledgeBaseDetail', 'knowledgeBaseSettings', 'organizationList'].includes(String(currentRoute || ''));
-        case 'knowledge-bases':
-            return currentRoute === 'knowledgeBaseList' ||
-                currentRoute === 'knowledgeBaseDetail' ||
-                currentRoute === 'knowledgeBaseSettings';
+        case 'library':
+            return currentRoute === 'myLibrary' || (detailRoutes.includes(String(currentRoute || '')) && detailSection === 'library');
+        case 'projects':
+            return ['teamProjects', 'organizationList'].includes(String(currentRoute || '')) || (detailRoutes.includes(String(currentRoute || '')) && detailSection === 'team');
+        case 'writing':
+            return currentRoute === 'writingWorkspace' || (detailRoutes.includes(String(currentRoute || '')) && detailSection === 'writing');
         case 'agents':
             return currentRoute === 'agentList';
         case 'toolbox':
@@ -454,7 +456,7 @@ watch(() => uiStore.sidebarCompact, async () => {
     sidebarToggleRef.value?.focus()
 })
 
-const TOP_MENU_PATHS = new Set(['research', 'creatChat']);
+const TOP_MENU_PATHS = new Set(['library', 'projects', 'writing', 'creatChat']);
 
 const topMenuItems = computed<MenuItem[]>(() => {
     return (visibleMenuArr.value as unknown as MenuItem[]).filter((item: MenuItem) => TOP_MENU_PATHS.has(item.path));

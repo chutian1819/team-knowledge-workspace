@@ -50,7 +50,9 @@ function embedHtmlDevFallback(): Plugin {
 const DEV_PROXY_TARGET =
   process.env.VITE_DEV_PROXY_TARGET ||
   process.env.FRONTEND_BACKEND_URL ||
-  'http://localhost:8080'
+  // This workspace runs the local API behind its nginx gateway on 8091.
+  // Explicit environment variables still take precedence for standard upstream development.
+  'http://localhost:8091'
 
 function resolveVueOfficePptxEntry(): string {
   try {

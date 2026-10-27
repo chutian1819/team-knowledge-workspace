@@ -15,7 +15,7 @@ const compiled = ts.transpileModule(functions.map(statement => statement.getText
 function workspace() {
   const state: Record<string, any> = {
     disposed: false, document: { hidden: false }, loadToken: 0, historyRequest: 0, pollTimer: undefined,
-    kbId: { value: 'shared' }, section: { value: 'team' }, tab: { value: 'sources' },
+    kbId: { value: 'shared' }, section: { value: 'team' },
     isOwn: { value: false }, busy: { value: '' }, liveJobs: { value: [] }, assetJobs: { value: [] },
     sourceList: { value: [{ id: 'file', parse_status: 'completed', title: 'Old' }] },
     selectedIds: { value: ['file'] }, sourceVersions: { value: ['old-version'] },
@@ -40,10 +40,9 @@ test('idle team readers see another member’s updates and current version histo
   assert.equal(state.timers, 1)
 })
 
-test('hidden tabs, draft tabs, and private idle collections avoid collaboration polling', async () => {
+test('hidden pages and private idle collections avoid collaboration polling', async () => {
   for (const change of [
     (s: any) => { s.document.hidden = true },
-    (s: any) => { s.tab.value = 'drafts' },
     (s: any) => { s.section.value = 'library'; s.isOwn.value = true },
   ]) {
     const state = workspace(); change(state)
